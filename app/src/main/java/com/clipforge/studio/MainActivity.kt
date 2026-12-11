@@ -15,6 +15,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -22,6 +23,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.goterl.lazysodium.LazySodiumAndroid
+import com.goterl.lazysodium.SodiumAndroid
+import com.goterl.lazysodium.interfaces.Box
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -42,12 +46,17 @@ import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private val executor = Executors.newCachedThreadPool()
+    private val lazySodium: LazySodiumAndroid by lazy {
+        LazySodiumAndroid(SodiumAndroid(), StandardCharsets.UTF_8)
+    }
 
     @Volatile
     private var activeOAuthSocket: ServerSocket? = null
@@ -55,10 +64,24 @@ class MainActivity : Activity() {
     @Volatile
     private var unlockedUid: String? = null
 
+    @Volatile
+    private var unlockedHasPin: Boolean = false
+
+    @Volatile
+    private var backgroundedAtMs: Long = 0L
+
+    @Volatile
+    private var failedPinAttempts: Int = 0
+
+    @Volatile
+    private var lockCooldownUntilMs: Long = 0L
+
     companion object {
         private const val KEY_ALIAS = "clipforge_master_aes_v1"
         private const val PREF_INDEX = "clipforge_profile_index_v2"
         private const val PREF_VAULTS = "clipforge_encrypted_vaults_v2"
+        private const val AUTO_LOCK_MS = 180_000L
+        private const val PBKDF2_ITERATIONS = 100_000
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -66,10 +89,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val root = FrameLayout(this)
-        root.setBackgroundColor(Color.parseColor("#090B10"))
+        root.setBackgroundColor(Color.parseColor("#07090E"))
 
-        window.statusBarColor = Color.parseColor("#090B10")
-        window.navigationBarColor = Color.parseColor("#090B10")
+        window.statusBarColor = Color.parseColor("#07090E")
+        window.navigationBarColor = Color.parseColor("#07090E")
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             window.decorView.systemUiVisibility = 0
@@ -98,20 +121,22 @@ class MainActivity : Activity() {
         }
 
         webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#090B10"))
+        webView.setBackgroundColor(Color.parseColor("#07090E"))
         webView.overScrollMode = View.OVER_SCROLL_NEVER
 
         val ws = webView.settings
         ws.javaScriptEnabled = true
         ws.domStorageEnabled = false
+        ws.allowFileAccess = false
+        ws.setGeolocationEnabled(false)
         @Suppress("DEPRECATION")
         ws.saveFormData = false
         ws.loadsImagesAutomatically = true
-        ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         @Suppress("DEPRECATION")
-        ws.allowFileAccessFromFileURLs = true
+        ws.allowFileAccessFromFileURLs = false
         @Suppress("DEPRECATION")
-        ws.allowUniversalAccessFromFileURLs = true
+        ws.allowUniversalAccessFromFileURLs = false
 
         webView.addJavascriptInterface(ClipForgeBridge(), "ClipForgeBridge")
         webView.webViewClient = object : WebViewClient() {
@@ -134,6 +159,26 @@ class MainActivity : Activity() {
         webView.loadUrl("file:///android_asset/www/index.html")
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (unlockedUid != null && unlockedHasPin && activeOAuthSocket == null) {
+            backgroundedAtMs = System.currentTimeMillis()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pausedAt = backgroundedAtMs
+        backgroundedAtMs = 0L
+        if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null) {
+            if (System.currentTimeMillis() - pausedAt > AUTO_LOCK_MS) {
+                unlockedUid = null
+                unlockedHasPin = false
+                webView.evaluateJavascript("window.__onSessionAutoLocked && window.__onSessionAutoLocked();", null)
+            }
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         webView.evaluateJavascript(
@@ -150,6 +195,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         unlockedUid = null
+        unlockedHasPin = false
         closeOAuthSocket()
         executor.shutdownNow()
         webView.destroy()
@@ -157,10 +203,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeOAuthSocket() {
-        try {
-            activeOAuthSocket?.close()
-        } catch (_: Exception) {
-        }
+        try { activeOAuthSocket?.close() } catch (_: Exception) {}
         activeOAuthSocket = null
     }
 
@@ -180,8 +223,7 @@ class MainActivity : Activity() {
                 val intent = Intent(this, MainActivity::class.java)
                 intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 startActivity(intent)
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
     }
 
@@ -228,10 +270,28 @@ class MainActivity : Activity() {
         return String(plain, StandardCharsets.UTF_8)
     }
 
-    private fun hashPin(salt: String, pin: String): String {
+    private fun hashPinPbkdf2(saltB64: String, pin: String): String {
+        val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
+        val skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val hash = skf.generateSecret(spec).encoded
+        return Base64.encodeToString(hash, Base64.NO_WRAP)
+    }
+
+    private fun hashPinLegacySha256(saltB64: String, pin: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$salt:$pin".toByteArray(StandardCharsets.UTF_8))
+            .digest("$saltB64:$pin".toByteArray(StandardCharsets.UTF_8))
         return Base64.encodeToString(digest, Base64.NO_WRAP)
+    }
+
+    private fun verifyPinMatch(meta: JSONObject, pin: String): Boolean {
+        if (!meta.optBoolean("hasPin", false)) return true
+        if (pin.isEmpty()) return false
+        val salt = meta.optString("pinSalt", "")
+        val expected = meta.optString("pinHash", "")
+        val algo = meta.optString("pinAlgo", "sha256")
+        val computed = if (algo == "pbkdf2") hashPinPbkdf2(salt, pin) else hashPinLegacySha256(salt, pin)
+        return MessageDigest.isEqual(computed.toByteArray(), expected.toByteArray())
     }
 
     private fun readProfileIndex(): JSONArray {
@@ -253,10 +313,21 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "1.2.0")
+                .put("version", "1.3.0")
                 .put("package", packageName)
-                .put("encryption", "AndroidKeyStore-AES256-GCM")
+                .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
+        }
+
+        @JavascriptInterface
+        fun setPrivacyShield(enabled: Boolean) {
+            runOnUiThread {
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
         }
 
         @JavascriptInterface
@@ -301,7 +372,6 @@ class MainActivity : Activity() {
                     }
                 }
 
-                // Require unlocked session before overwriting an existing PIN-protected profile
                 if (existingObj != null && existingObj.optBoolean("hasPin", false) && unlockedUid != uid) {
                     return JSONObject().put("ok", false).put("error", "Profile is locked").toString()
                 }
@@ -319,13 +389,15 @@ class MainActivity : Activity() {
                     entry.put("hasPin", false)
                     entry.remove("pinSalt")
                     entry.remove("pinHash")
+                    entry.remove("pinAlgo")
                 } else if (newPin.isNotEmpty()) {
                     val saltBytes = ByteArray(16)
                     SecureRandom().nextBytes(saltBytes)
                     val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
                     entry.put("hasPin", true)
+                    entry.put("pinAlgo", "pbkdf2")
                     entry.put("pinSalt", salt)
-                    entry.put("pinHash", hashPin(salt, newPin))
+                    entry.put("pinHash", hashPinPbkdf2(salt, newPin))
                 } else if (!entry.has("hasPin")) {
                     entry.put("hasPin", false)
                 }
@@ -345,7 +417,8 @@ class MainActivity : Activity() {
                     .apply()
 
                 unlockedUid = uid
-                JSONObject().put("ok", true).put("hasPin", entry.optBoolean("hasPin", false)).toString()
+                unlockedHasPin = entry.optBoolean("hasPin", false)
+                JSONObject().put("ok", true).put("hasPin", unlockedHasPin).toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("error", e.message ?: "Save failed").toString()
             }
@@ -354,6 +427,11 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun unlockVault(uid: String, pin: String): String {
             return try {
+                val now = System.currentTimeMillis()
+                if (now < lockCooldownUntilMs) {
+                    val rem = ((lockCooldownUntilMs - now) / 1000L) + 1L
+                    return JSONObject().put("ok", false).put("error", "Too many attempts. Wait ${rem}s").toString()
+                }
                 val arr = readProfileIndex()
                 var meta: JSONObject? = null
                 for (i in 0 until arr.length()) {
@@ -366,18 +444,24 @@ class MainActivity : Activity() {
                     return JSONObject().put("ok", false).put("error", "Account not found").toString()
                 }
                 if (meta.optBoolean("hasPin", false)) {
-                    val salt = meta.optString("pinSalt", "")
-                    val expected = meta.optString("pinHash", "")
-                    if (pin.isEmpty() || hashPin(salt, pin) != expected) {
+                    if (!verifyPinMatch(meta, pin)) {
+                        failedPinAttempts++
+                        if (failedPinAttempts >= 5) {
+                            lockCooldownUntilMs = now + 30_000L
+                            failedPinAttempts = 0
+                            return JSONObject().put("ok", false).put("error", "5 wrong PINs — locked for 30s").toString()
+                        }
                         return JSONObject().put("ok", false).put("error", "Incorrect passcode").toString()
                     }
                 }
+                failedPinAttempts = 0
 
                 val enc = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
                     .getString("vault_$uid", "") ?: ""
                 val vault = if (enc.isNotEmpty()) JSONObject(decryptString(enc)) else JSONObject()
 
                 unlockedUid = uid
+                unlockedHasPin = meta.optBoolean("hasPin", false)
                 getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
                     .edit()
                     .putString("last_uid", uid)
@@ -385,7 +469,7 @@ class MainActivity : Activity() {
 
                 JSONObject()
                     .put("ok", true)
-                    .put("hasPin", meta.optBoolean("hasPin", false))
+                    .put("hasPin", unlockedHasPin)
                     .put("vault", vault)
                     .toString()
             } catch (e: Exception) {
@@ -396,6 +480,11 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun lockSession() {
             unlockedUid = null
+            unlockedHasPin = false
+            backgroundedAtMs = 0L
+            runOnUiThread {
+                webView.clearFormData()
+            }
         }
 
         @JavascriptInterface
@@ -406,12 +495,8 @@ class MainActivity : Activity() {
                 for (i in 0 until arr.length()) {
                     val p = arr.getJSONObject(i)
                     if (p.optString("uid") == uid) {
-                        if (p.optBoolean("hasPin", false) && unlockedUid != uid) {
-                            val salt = p.optString("pinSalt", "")
-                            val expected = p.optString("pinHash", "")
-                            if (pin.isEmpty() || hashPin(salt, pin) != expected) {
-                                return JSONObject().put("ok", false).put("error", "Passcode required to delete").toString()
-                            }
+                        if (p.optBoolean("hasPin", false) && unlockedUid != uid && !verifyPinMatch(p, pin)) {
+                            return JSONObject().put("ok", false).put("error", "Passcode required to delete").toString()
                         }
                     } else {
                         next.put(p)
@@ -422,10 +507,95 @@ class MainActivity : Activity() {
                     .edit()
                     .remove("vault_$uid")
                     .apply()
-                if (unlockedUid == uid) unlockedUid = null
+                if (unlockedUid == uid) {
+                    unlockedUid = null
+                    unlockedHasPin = false
+                }
                 JSONObject().put("ok", true).toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("error", e.message ?: "Delete failed").toString()
+            }
+        }
+
+        // ---- Encrypt & Push GitHub Actions Secret using audited Libsodium crypto_box_seal ----
+        @JavascriptInterface
+        fun syncGitHubSecrets(reqId: String, repo: String, ghToken: String, secretsJson: String) {
+            executor.execute {
+                val results = JSONObject()
+                try {
+                    val authHeaders = JSONObject()
+                        .put("Accept", "application/vnd.github+json")
+                        .put("Authorization", "Bearer ${ghToken.trim()}")
+
+                    val (pkCode, pkBody) = executeHttpWithRedirects(
+                        "https://api.github.com/repos/${repo.trim()}/actions/secrets/public-key",
+                        "GET",
+                        authHeaders,
+                        "",
+                        0
+                    )
+                    if (pkCode !in 200..299) {
+                        throw RuntimeException("Cannot fetch repo public key (HTTP $pkCode). Check repo name & PAT scopes.")
+                    }
+                    val pkJson = JSONObject(pkBody)
+                    val keyId = pkJson.getString("key_id")
+                    val pubKeyBytes = Base64.decode(pkJson.getString("key"), Base64.NO_WRAP)
+
+                    val secretsObj = JSONObject(secretsJson)
+                    val keys = secretsObj.keys()
+                    val synced = JSONArray()
+                    val failed = JSONArray()
+
+                    while (keys.hasNext()) {
+                        val sName = keys.next()
+                        val sVal = secretsObj.optString(sName, "")
+                        if (sVal.isEmpty()) continue
+
+                        val msgBytes = sVal.toByteArray(StandardCharsets.UTF_8)
+                        val cipherBytes = ByteArray(msgBytes.size + Box.SEALBYTES)
+                        val okSeal = lazySodium.cryptoBoxSeal(cipherBytes, msgBytes, msgBytes.size.toLong(), pubKeyBytes)
+                        if (!okSeal) {
+                            failed.put("$sName: seal failed")
+                            continue
+                        }
+                        val encB64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP)
+                        val putBody = JSONObject()
+                            .put("encrypted_value", encB64)
+                            .put("key_id", keyId)
+                            .toString()
+
+                        val putHeaders = JSONObject(authHeaders.toString())
+                            .put("Content-Type", "application/json")
+                        val (putCode, putResp) = executeHttpWithRedirects(
+                            "https://api.github.com/repos/${repo.trim()}/actions/secrets/$sName",
+                            "PUT",
+                            putHeaders,
+                            putBody,
+                            0
+                        )
+                        if (putCode in 200..299) {
+                            synced.put(sName)
+                        } else {
+                            failed.put("$sName: HTTP $putCode ${putResp.take(80)}")
+                        }
+                    }
+
+                    results.put("ok", failed.length() == 0)
+                    results.put("synced", synced)
+                    results.put("failed", failed)
+                } catch (e: Exception) {
+                    results.put("ok", false)
+                    results.put("error", e.message ?: "Secret sync failed")
+                }
+
+                val jsPayload = JSONObject.quote(results.toString())
+                val jsId = JSONObject.quote(reqId)
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.__nativeHttpCallback && window.__nativeHttpCallback($jsId, JSON.parse($jsPayload));",
+                        null
+                    )
+                }
             }
         }
 
@@ -551,8 +721,8 @@ class MainActivity : Activity() {
                                 sendHttpHtml(
                                     sock,
                                     200,
-                                    "Signed in as ${escapeHtml(uName)}",
-                                    "Encrypted session created. Returning to <b>ClipForge Studio</b>."
+                                    "Connected: ${escapeHtml(uName)}",
+                                    "Encrypted session updated. Returning to <b>ClipForge Studio</b>."
                                 )
                             } else {
                                 val msg = result.optString("error", "Token exchange failed")
@@ -721,7 +891,7 @@ class MainActivity : Activity() {
         }
 
         private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String) {
-            val html = """<!doctype html><html><body style="background:#090B10;color:#F2F5FA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #232A3E;border-radius:16px"><h2>$title</h2><p style="color:#94A3B8">$msg</p></body></html>"""
+            val html = """<!doctype html><html><body style="background:#07090E;color:#F2F5FA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #232A3E;border-radius:16px"><h2>$title</h2><p style="color:#94A3B8">$msg</p></body></html>"""
             val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
             val statusTxt = if (status == 200) "OK" else "Error"
             val resp = "HTTP/1.1 $status $statusTxt\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bodyBytes.size}\r\nConnection: close\r\n\r\n"
@@ -749,7 +919,7 @@ class MainActivity : Activity() {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.2")
+                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.3")
                 val keys = headers.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()

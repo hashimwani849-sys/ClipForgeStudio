@@ -11,8 +11,8 @@ android {
         applicationId = "com.clipforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -50,4 +50,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+    implementation("com.goterl:lazysodium-android:5.1.0")
+    implementation("net.java.dev.jna:jna:5.14.0@aar")
 }

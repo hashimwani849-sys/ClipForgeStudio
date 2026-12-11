@@ -19,6 +19,12 @@
     else showBanner(String(msg), true);
   }
 
+  function setShield(enabled) {
+    if (hasBridge() && window.ClipForgeBridge.setPrivacyShield) {
+      window.ClipForgeBridge.setPrivacyShield(Boolean(enabled));
+    }
+  }
+
   function nativeFetch(url, { method = 'GET', headers = {}, body = '' } = {}) {
     if (hasBridge()) {
       const id = 'r_' + (reqSeq++);
@@ -30,6 +36,17 @@
     return fetch(url, { method, headers, body: body || undefined })
       .then(async (res) => ({ ok: res.ok, status: res.status, body: await res.text() }))
       .catch((e) => ({ ok: false, status: 0, error: e.message, body: '' }));
+  }
+
+  function nativeSyncSecrets(repo, ghToken, secretsMap) {
+    if (!hasBridge() || !window.ClipForgeBridge.syncGitHubSecrets) {
+      return Promise.resolve({ ok: false, error: 'Libsodium sync runs inside the Android APK.' });
+    }
+    const id = 's_' + (reqSeq++);
+    return new Promise((resolve) => {
+      pendingHttp.set(id, resolve);
+      window.ClipForgeBridge.syncGitHubSecrets(id, repo, ghToken, JSON.stringify(secretsMap));
+    });
   }
 
   function istParts(dateObj = new Date()) {
@@ -99,6 +116,7 @@
     return {
       displayName: 'ClipForge Studio',
       ghToken: '',
+      aiKey: '',
       oauthClientId: '',
       oauthClientSecret: '',
       accessToken: '',
@@ -108,14 +126,15 @@
       peakLabel: 'Clips Channel',
       peakRepo: '',
       peakCid: '',
+      peakRt: '',
       townLabel: '3D Stories',
       townRepo: '',
       townCid: '',
+      townRt: '',
       ...overrides,
     };
   }
 
-  // Fallback in-memory browser store ONLY if run outside Android APK
   const memFallback = { index: [], vaults: {} };
 
   function bridgeListProfiles() {
@@ -139,16 +158,12 @@
   }
 
   function bridgeUnlockVault(uid, pin = '') {
-    if (hasBridge()) {
-      return JSON.parse(window.ClipForgeBridge.unlockVault(uid, pin));
-    }
+    if (hasBridge()) return JSON.parse(window.ClipForgeBridge.unlockVault(uid, pin));
     return { ok: true, hasPin: false, vault: memFallback.vaults[uid] || emptyVault() };
   }
 
   function bridgeDeleteProfile(uid, pin = '') {
-    if (hasBridge()) {
-      return JSON.parse(window.ClipForgeBridge.deleteProfile(uid, pin));
-    }
+    if (hasBridge()) return JSON.parse(window.ClipForgeBridge.deleteProfile(uid, pin));
     memFallback.index = memFallback.index.filter((x) => x.uid !== uid);
     delete memFallback.vaults[uid];
     return { ok: true };
@@ -158,7 +173,7 @@
     profiles: [],
     activeMeta: null,
     activeVault: null,
-    pendingOAuthCreds: null,
+    pendingOAuth: null,
     activeTab: 'overview',
     peakFeed: [],
     townFeed: [],
@@ -185,9 +200,12 @@
     state.priorityOrder = [];
     state.peakSecrets = null;
     state.townSecrets = null;
-    ['ghTokenInput', 'wsOAuthCidInput', 'wsOAuthSecInput', 'oauthClientIdInput', 'oauthClientSecretInput', 'wsPinInput'].forEach((id) => {
+    [
+      'ghTokenInput', 'aiKeyInput', 'wsOAuthCidInput', 'wsOAuthSecInput',
+      'oauthClientIdInput', 'oauthClientSecretInput', 'wsPinInput', 'peakRtInput', 'townRtInput',
+    ].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.value = '';
+      if (el) { el.value = ''; el.type = 'password'; }
     });
   }
 
@@ -228,6 +246,31 @@
     }
   }
 
+  function renderSetupChecklist(m, v) {
+    const card = document.getElementById('setupChecklistCard');
+    const row = document.getElementById('setupChipsRow');
+    const lm = m.layoutMode || 'dual';
+    const hasCh = Boolean(v.personalCid || v.peakCid || v.townCid || v.ytChannels?.length);
+    const hasGh = Boolean(v.ghToken);
+    const hasRepo = Boolean(v.peakRepo || v.townRepo || lm === 'youtube');
+    const hasAi = Boolean(v.aiKey || lm === 'town' || lm === 'youtube');
+
+    if (hasCh && hasGh && hasRepo && hasAi) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    const chip = (done, label) =>
+      `<span class="step-chip ${done ? 'done' : 'todo'}" onclick="app.switchTab('settings')">${done ? '✓' : '•'} ${esc(label)}</span>`;
+    row.innerHTML = [
+      chip(hasCh, 'YouTube Channel'),
+      chip(hasGh, 'GitHub PAT'),
+      ...(lm !== 'youtube' ? [chip(hasRepo, 'Cloud Repo(s)')] : []),
+      ...(lm === 'dual' || lm === 'clips' ? [chip(hasAi, 'Gemini AI Key')] : []),
+      chip(Boolean(m.hasPin), 'Passcode Lock'),
+    ].join('');
+  }
+
   function applyAccountThemeAndLayout() {
     const m = state.activeMeta;
     const v = state.activeVault;
@@ -243,12 +286,12 @@
     document.getElementById('topAvatar').innerHTML = avatarHtml;
     document.getElementById('profAvatarLg').innerHTML = avatarHtml;
     document.getElementById('profName').textContent = m.name || 'Creator';
-    document.getElementById('profEmail').textContent = m.email || 'Private Encrypted Session';
+    document.getElementById('profEmail').textContent = m.email || 'Encrypted Session';
 
     const modeNames = { dual: 'Dual Studio', youtube: 'Personal YouTube', clips: 'Clips Engine', town: '3D Story Engine' };
     document.getElementById('profTags').innerHTML = `
       <span class="pill pill-accent">${esc(modeNames[m.layoutMode] || 'Dual Studio')}</span>
-      <span class="badge ${m.hasPin ? 'ok' : 'warn'}">${m.hasPin ? '🔒 PIN Protected' : 'Unlocked'}</span>`;
+      <span class="badge ${m.hasPin ? 'ok' : 'warn'}">${m.hasPin ? '🔒 PIN Protected' : 'No PIN'}</span>`;
 
     const gStats = document.getElementById('profGoogleStats');
     if (v.ytChannels && v.ytChannels.length) {
@@ -261,6 +304,8 @@
     } else {
       gStats.classList.add('hidden');
     }
+
+    renderSetupChecklist(m, v);
 
     const lm = m.layoutMode || 'dual';
     const kpiGrid = document.getElementById('overviewKpiGrid');
@@ -322,27 +367,28 @@
 
     renderQuickActions(m, v);
 
-    // Sync private Settings fields strictly for active unlocked user
     document.getElementById('wsTitleInput').value = v.displayName || m.name || 'ClipForge Studio';
     document.getElementById('wsLayoutSelect').value = m.layoutMode || 'dual';
     document.getElementById('wsAccentSelect').value = m.accent || 'violet';
     document.getElementById('wsPinInput').value = '';
     document.getElementById('ghTokenInput').value = v.ghToken || '';
+    document.getElementById('aiKeyInput').value = v.aiKey || '';
     document.getElementById('wsOAuthCidInput').value = v.oauthClientId || '';
     document.getElementById('wsOAuthSecInput').value = v.oauthClientSecret || '';
     document.getElementById('personalCidInput').value = v.personalCid || v.ytChannels?.[0]?.id || '';
     document.getElementById('peakLabelInput').value = v.peakLabel || 'Clips Channel';
     document.getElementById('peakRepoInput').value = v.peakRepo || '';
     document.getElementById('peakCidInput').value = v.peakCid || '';
+    document.getElementById('peakRtInput').value = v.peakRt || '';
     document.getElementById('townLabelInput').value = v.townLabel || '3D Stories';
     document.getElementById('townRepoInput').value = v.townRepo || '';
     document.getElementById('townCidInput').value = v.townCid || '';
+    document.getElementById('townRtInput').value = v.townRt || '';
     document.getElementById('peakRepoTag').textContent = v.peakRepo || 'Not configured';
     document.getElementById('townRepoTag').textContent = v.townRepo || 'Not configured';
 
     const pinBadge = document.getElementById('pinStatusBadge');
     pinBadge.textContent = m.hasPin ? '🔒 PIN Active' : 'No PIN Set';
-    pinBadge.className = `badge ${m.hasPin ? 'ok' : 'warn'}`;
 
     const ghBadge = document.getElementById('ghAuthBadge');
     ghBadge.textContent = v.ghToken ? 'PAT Saved' : 'Read-Only';
@@ -365,9 +411,9 @@
       if (chId) {
         btns.push(`<button class="action-btn btn-red" onclick="app.openExternal('https://studio.youtube.com/channel/${esc(chId)}')"><span class="btn-main">Open YT Studio</span><span class="btn-sub">Analytics &amp; Revenue</span></button>`);
       }
-      btns.push(`<button class="action-btn btn-cyan" onclick="app.refreshGoogleLoginCurrent()"><span class="btn-main">Sync Google Account</span><span class="btn-sub">Live subscriber stats</span></button>`);
+      btns.push(`<button class="action-btn btn-cyan" onclick="app.startGoogleOAuth('primary')"><span class="btn-main">Sync Google Account</span><span class="btn-sub">Live subscriber stats</span></button>`);
     }
-    btns.push(`<button class="action-btn btn-dark" onclick="app.switchTab('settings')"><span class="btn-main">Configure Vault &amp; Repos</span><span class="btn-sub">Private encrypted settings</span></button>`);
+    btns.push(`<button class="action-btn btn-dark" onclick="app.switchTab('settings')"><span class="btn-main">Vault, Keys &amp; Sync</span><span class="btn-sub">API keys &amp; GitHub Secrets</span></button>`);
     grid.innerHTML = btns.join('');
   }
 
@@ -617,7 +663,7 @@
     box.innerHTML = checkList.map((c) => {
       if (c.list && c.list.error) return `<div class="health-item"><div><div class="run-title">${esc(c.label)}</div><div class="run-sub">${esc(c.secretName)}</div></div><span class="badge fail">${esc(c.list.error)}</span></div>`;
       const sec = Array.isArray(c.list) ? c.list.find((x) => x.name === c.secretName) : null;
-      if (!sec) return `<div class="health-item"><div><div class="run-title">${esc(c.label)}</div><div class="run-sub">${esc(c.secretName)} not found</div></div><span class="badge warn">Missing</span></div>`;
+      if (!sec) return `<div class="health-item"><div><div class="run-title">${esc(c.label)}</div><div class="run-sub">${esc(c.secretName)} not synced yet</div></div><span class="badge warn">Missing</span></div>`;
       const days = Math.floor((Date.now() - new Date(sec.updated_at).getTime()) / 86400000);
       return `<div class="health-item"><div><div class="run-title">${esc(c.label)}</div><div class="run-sub">Updated ${esc(istParts(new Date(sec.updated_at)).shortLabel)} IST</div></div><span class="badge ${days >= 6 ? 'fail' : (days >= 4 ? 'warn' : 'ok')}">Day ${days}/7</span></div>`;
     }).join('');
@@ -641,7 +687,8 @@
     }
   }
 
-  function openModal(title, sub, bodyHtml, footHtml = '') {
+  function openModal(title, sub, bodyHtml, footHtml = '', protectScreen = false) {
+    if (protectScreen) setShield(true);
     document.getElementById('modalTitle').textContent = title;
     document.getElementById('modalSub').textContent = sub;
     document.getElementById('modalBody').innerHTML = bodyHtml;
@@ -658,21 +705,44 @@
     app.refreshAll();
   }
 
+  window.__onSessionAutoLocked = () => {
+    toast('Session auto-locked for security');
+    app.lockAndSwitchAccount();
+  };
+
   window.__onGoogleOAuthComplete = (payload) => {
-    document.getElementById('oauthWaitingBox').classList.add('hidden');
-    const creds = state.pendingOAuthCreds || {};
-    state.pendingOAuthCreds = null;
+    document.getElementById('oauthWaitingBox')?.classList.add('hidden');
+    const pending = state.pendingOAuth || {};
+    state.pendingOAuth = null;
     if (!payload || !payload.ok) {
       toast('Google Login failed: ' + (payload?.error || 'cancelled'));
       return;
     }
     const u = payload.user || {};
     const chs = payload.channels || [];
-    const uid = 'google_' + (u.id || u.email || Date.now());
     const primaryCh = chs[0] || {};
-    const displayName = (primaryCh.title || u.name || 'Creator') + ' Studio';
 
-    // Preserve existing vault fields ONLY if this same Google UID already has an unlocked/existing non-locked profile
+    // Connecting a specific channel slot inside an unlocked workspace
+    if ((pending.slot === 'clips' || pending.slot === 'town') && state.activeMeta && state.activeVault) {
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      if (pending.slot === 'clips') {
+        if (primaryCh.id) v.peakCid = primaryCh.id;
+        if (primaryCh.title) v.peakLabel = primaryCh.title;
+        if (payload.refreshToken) v.peakRt = payload.refreshToken;
+      } else {
+        if (primaryCh.id) v.townCid = primaryCh.id;
+        if (primaryCh.title) v.townLabel = primaryCh.title;
+        if (payload.refreshToken) v.townRt = payload.refreshToken;
+      }
+      bridgeSaveVault(m, v, '');
+      applyAccountThemeAndLayout();
+      toast(`Connected ${primaryCh.title || u.email} to ${pending.slot}!`);
+      return;
+    }
+
+    const uid = 'google_' + (u.id || u.email || Date.now());
+    const displayName = (primaryCh.title || u.name || 'Creator') + ' Studio';
     const existing = state.profiles.find((p) => p.uid === uid);
     let baseVault = emptyVault();
     if (existing && !existing.hasPin) {
@@ -694,8 +764,8 @@
     const nextVault = emptyVault({
       ...baseVault,
       displayName: baseVault.displayName || displayName,
-      oauthClientId: creds.clientId || baseVault.oauthClientId,
-      oauthClientSecret: creds.clientSecret || baseVault.oauthClientSecret,
+      oauthClientId: pending.clientId || baseVault.oauthClientId,
+      oauthClientSecret: pending.clientSecret || baseVault.oauthClientSecret,
       accessToken: payload.accessToken || '',
       refreshToken: payload.refreshToken || baseVault.refreshToken,
       ytChannels: chs,
@@ -703,12 +773,12 @@
     });
 
     if (existing && existing.hasPin) {
-      // Require PIN before overwriting a PIN-locked account
       openModal(
         'Unlock Existing Protected Account',
         meta.email,
         `<div class="form-row"><label>Enter your Passcode to sync Google login</label><input id="pinCheckInput" type="password" inputmode="numeric" autofocus /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.finishLockedGoogleSync('${esc(uid)}')">Unlock &amp; Sync</button>`
+        `<button class="primary-btn btn-purple-solid" onclick="app.finishLockedGoogleSync('${esc(uid)}')">Unlock &amp; Sync</button>`,
+        true
       );
       state._pendingSync = { meta, nextVault };
       return;
@@ -720,6 +790,11 @@
   };
 
   window.app = {
+    toggleEye(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    },
+
     finishLockedGoogleSync(uid) {
       const pin = document.getElementById('pinCheckInput')?.value || '';
       const res = bridgeUnlockVault(uid, pin);
@@ -740,6 +815,7 @@
     },
 
     lockAndSwitchAccount() {
+      setShield(false);
       clearSessionMemory();
       renderAuthGate();
       document.getElementById('appShell').classList.add('hidden');
@@ -759,7 +835,8 @@
         `Unlock ${p.name}`,
         p.email || 'Passcode required to decrypt this vault',
         `<div class="form-row"><label>Enter Workspace Passcode</label><input id="pinUnlockInput" type="password" inputmode="numeric" placeholder="PIN" autofocus /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.submitUnlock('${esc(uid)}')">Unlock Vault</button>`
+        `<button class="primary-btn btn-purple-solid" onclick="app.submitUnlock('${esc(uid)}')">Unlock Vault</button>`,
+        true
       );
     },
 
@@ -785,7 +862,8 @@
         `Delete ${p.name}?`,
         'Passcode required to remove encrypted vault',
         `<div class="form-row"><label>Enter Passcode to Confirm Delete</label><input id="pinDeleteInput" type="password" inputmode="numeric" autofocus /></div>`,
-        `<button class="primary-btn btn-red-solid" onclick="app.submitDelete('${esc(uid)}')">Delete Account</button>`
+        `<button class="primary-btn btn-red-solid" onclick="app.submitDelete('${esc(uid)}')">Delete Account</button>`,
+        true
       );
     },
 
@@ -803,34 +881,31 @@
       if (hasBridge()) window.ClipForgeBridge.copyText('Redirect URI', uri);
     },
 
-    startGoogleOAuth() {
-      const cid = document.getElementById('oauthClientIdInput').value.trim();
-      const csec = document.getElementById('oauthClientSecretInput').value.trim();
+    startGoogleOAuth(slot = 'primary') {
+      let cid = '';
+      let csec = '';
+      if (slot === 'clips' || slot === 'town') {
+        cid = document.getElementById('wsOAuthCidInput').value.trim() || state.activeVault?.oauthClientId || '';
+        csec = document.getElementById('wsOAuthSecInput').value.trim() || state.activeVault?.oauthClientSecret || '';
+      } else {
+        cid = document.getElementById('oauthClientIdInput').value.trim() || state.activeVault?.oauthClientId || '';
+        csec = document.getElementById('oauthClientSecretInput').value.trim() || state.activeVault?.oauthClientSecret || '';
+      }
       if (!cid) {
-        document.getElementById('oauthConfigDetails').open = true;
+        const det = document.getElementById('oauthConfigDetails');
+        if (det) det.open = true;
         toast('Enter your Google OAuth Client ID first');
         return;
       }
       if (!hasBridge()) { toast('Google OAuth runs inside the Android APK.'); return; }
-      state.pendingOAuthCreds = { clientId: cid, clientSecret: csec };
-      document.getElementById('oauthWaitingBox').classList.remove('hidden');
+      state.pendingOAuth = { slot, clientId: cid, clientSecret: csec };
+      document.getElementById('oauthWaitingBox')?.classList.remove('hidden');
       window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
-    },
-
-    refreshGoogleLoginCurrent() {
-      const v = state.activeVault;
-      if (!v?.oauthClientId) {
-        toast('Enter your Google OAuth Client ID in Settings first');
-        app.switchTab('settings');
-        return;
-      }
-      state.pendingOAuthCreds = { clientId: v.oauthClientId, clientSecret: v.oauthClientSecret || '' };
-      if (hasBridge()) window.ClipForgeBridge.startGoogleLogin(v.oauthClientId, v.oauthClientSecret || '', 8765);
     },
 
     cancelGoogleOAuth() {
       if (hasBridge()) window.ClipForgeBridge.cancelGoogleLogin();
-      document.getElementById('oauthWaitingBox').classList.add('hidden');
+      document.getElementById('oauthWaitingBox')?.classList.add('hidden');
     },
 
     async createCustomProfile() {
@@ -868,10 +943,11 @@
     openImportModal() {
       openModal(
         'Import Private Setup JSON',
-        'Creates a new AES-256 encrypted profile only on this device',
-        `<div class="form-row"><label>Paste Setup JSON</label><textarea id="importJsonArea" rows="6" style="width:100%;background:#07090D;color:#E2E8F0;border:1px solid #232A3E;border-radius:10px;padding:8px;font-family:monospace;font-size:11px" placeholder='{"name":"My Studio","accent":"crimson","layoutMode":"dual","peakRepo":"owner/repo",...}'></textarea></div>
+        'Creates an AES-256 encrypted profile strictly on this device',
+        `<div class="form-row"><label>Paste Setup JSON</label><textarea id="importJsonArea" rows="6" style="width:100%;background:#07090E;color:#E2E8F0;border:1px solid #232A3E;border-radius:10px;padding:8px;font-family:monospace;font-size:11px" placeholder='{"name":"My Studio","accent":"crimson","layoutMode":"dual","peakRepo":"owner/repo",...}'></textarea></div>
          <div class="form-row"><label>Protect with Passcode / PIN (optional)</label><input id="importPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN" /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.submitImport()">Encrypt &amp; Import</button>`
+        `<button class="primary-btn btn-purple-solid" onclick="app.submitImport()">Encrypt &amp; Import</button>`,
+        true
       );
     },
 
@@ -912,13 +988,14 @@
         layoutMode: m.layoutMode,
         ...v,
       }, null, 2);
+      state._lastExport = bundle;
       openModal(
         'Private Setup Backup',
-        'Keep this JSON safe — contains your credentials & repos',
+        'Screen Shield Active — Keep this JSON private',
         `<div class="log-box">${esc(bundle)}</div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.copyBackupJson()">Copy JSON</button>`
+        `<button class="primary-btn btn-purple-solid" onclick="app.copyBackupJson()">Copy JSON</button>`,
+        true
       );
-      state._lastExport = bundle;
     },
 
     copyBackupJson() {
@@ -937,8 +1014,68 @@
       toast('Passcode removed from this profile');
     },
 
+    async syncRepoSecrets(target) {
+      app.saveSettings();
+      const v = state.activeVault;
+      if (!v?.ghToken) {
+        toast('Enter your GitHub PAT first');
+        return;
+      }
+      const isClips = target === 'clips';
+      const repo = isClips ? v.peakRepo : v.townRepo;
+      if (!repo) {
+        toast(`Enter your ${isClips ? 'Clips' : '3D Stories'} GitHub Repo first`);
+        return;
+      }
+
+      const secretsMap = {};
+      if (v.oauthClientId) secretsMap.GOOGLE_CLIENT_ID = v.oauthClientId;
+      if (v.oauthClientSecret) secretsMap.GOOGLE_CLIENT_SECRET = v.oauthClientSecret;
+
+      if (isClips) {
+        if (v.aiKey) secretsMap.PEAKCUT_AI_KEY = v.aiKey;
+        const cid = v.peakCid || v.ytChannels?.[0]?.id || '';
+        const rt = v.peakRt || v.refreshToken || '';
+        if (cid && rt) {
+          secretsMap.YT_ACCOUNTS_JSON = JSON.stringify({
+            [`yt_${cid}`]: { channel_id: cid, title: v.peakLabel || 'Clips Channel', refresh_token: rt },
+          });
+        }
+      } else {
+        const cid = v.townCid || v.ytChannels?.[0]?.id || '';
+        const rt = v.townRt || v.refreshToken || '';
+        if (cid && rt) {
+          secretsMap.TOWN_YT_ACCOUNTS_JSON = JSON.stringify({
+            [`yt_${cid}`]: { channel_id: cid, title: v.townLabel || '3D Stories', refresh_token: rt },
+          });
+        }
+      }
+
+      if (!Object.keys(secretsMap).length) {
+        toast('Nothing to sync yet — enter API keys or connect Google first');
+        return;
+      }
+
+      openModal('Syncing Encrypted Secrets…', `${repo} via Libsodium`, '<div class="empty-state">Encrypting with repo public key &amp; uploading…</div>', '', true);
+      const res = await nativeSyncSecrets(repo, v.ghToken, secretsMap);
+      if (res.error) {
+        openModal('Secret Sync Failed', repo, `<div class="log-box log-err">${esc(res.error)}</div>`, '', true);
+        return;
+      }
+      const synced = res.synced || [];
+      const failed = res.failed || [];
+      const html = `
+        <div class="log-box">
+          ${synced.map((s) => `<span class="log-hi">✓ ${esc(s)} synced to ${esc(repo)}</span>`).join('\n')}
+          ${failed.length ? '\n' + failed.map((f) => `<span class="log-err">✕ ${esc(f)}</span>`).join('\n') : ''}
+        </div>`;
+      openModal(failed.length ? 'Partial Secret Sync' : 'Secrets Synced Cleanly!', repo, html, '', true);
+      app.refreshAll();
+    },
+
     switchTab(tab) {
       state.activeTab = tab;
+      setShield(tab === 'settings');
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
       document.getElementById(`tab-${tab}`).classList.add('active');
       document.querySelectorAll('.nav-item').forEach((b) => {
@@ -1067,6 +1204,7 @@
     closeModal(e) {
       if (e && e.target && e.target.id !== 'modalOverlay') return;
       document.getElementById('modalOverlay').classList.add('hidden');
+      setShield(state.activeTab === 'settings');
     },
 
     saveSettings() {
@@ -1082,22 +1220,25 @@
         ...v,
         displayName: document.getElementById('wsTitleInput').value.trim() || m.name || 'ClipForge Studio',
         ghToken: document.getElementById('ghTokenInput').value.trim(),
+        aiKey: document.getElementById('aiKeyInput').value.trim(),
         oauthClientId: document.getElementById('wsOAuthCidInput').value.trim(),
         oauthClientSecret: document.getElementById('wsOAuthSecInput').value.trim(),
         personalCid: document.getElementById('personalCidInput').value.trim(),
         peakLabel: document.getElementById('peakLabelInput').value.trim() || 'Clips Channel',
         peakRepo: document.getElementById('peakRepoInput').value.trim(),
         peakCid: document.getElementById('peakCidInput').value.trim(),
+        peakRt: document.getElementById('peakRtInput').value.trim(),
         townLabel: document.getElementById('townLabelInput').value.trim() || '3D Stories',
         townRepo: document.getElementById('townRepoInput').value.trim(),
         townCid: document.getElementById('townCidInput').value.trim(),
+        townRt: document.getElementById('townRtInput').value.trim(),
       });
 
       const saved = bridgeSaveVault(m, nextVault, newPin);
       m.hasPin = saved.hasPin;
       state.activeVault = nextVault;
       document.getElementById('wsPinInput').value = '';
-      toast('Encrypted & saved to your private vault!');
+      toast('Vault encrypted & saved!');
       app.refreshAll();
     },
   };
@@ -1120,7 +1261,6 @@
     } catch {}
   }
 
-  // Always check last profile; auto-open ONLY if it has NO PIN lock!
   state.profiles = bridgeListProfiles();
   const lastUid = hasBridge() ? window.ClipForgeBridge.getLastUid() : '';
   const lastProfile = state.profiles.find((p) => p.uid === lastUid);

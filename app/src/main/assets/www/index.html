@@ -7,12 +7,12 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- MULTI-USER GOOGLE LOGIN / ENCRYPTED PROFILE GATE -->
+  <!-- MULTI-USER ENCRYPTED LOGIN / ACCOUNT GATE -->
   <div id="authGate" class="auth-gate hidden">
     <div class="auth-inner">
       <div class="auth-hero">
         <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="44" height="44">
+          <svg viewBox="0 0 36 36" width="46" height="46">
             <defs>
               <linearGradient id="cfAuthGrad" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stop-color="#FF3B5C"/>
@@ -26,13 +26,13 @@
           </svg>
         </div>
         <h1>ClipForge Studio</h1>
-        <p>Hardware-encrypted multi-user creator studio. Each user keeps separate Google credentials, channels &amp; secrets.</p>
+        <p>Hardware-encrypted multi-user creator studio. Every user has an isolated AES-256 vault, Google login &amp; custom interface.</p>
       </div>
 
       <div id="savedProfilesCard" class="card hidden">
         <div class="card-title-row">
           <h2>Accounts on This Device</h2>
-          <span class="muted">AES-256 Encrypted</span>
+          <span class="badge ok">AES-256 + PBKDF2</span>
         </div>
         <div id="savedProfilesList" class="stories-list"></div>
       </div>
@@ -43,10 +43,10 @@
           <span class="badge ok">Per-User Vault</span>
         </div>
         <p class="help-text">
-          Sign in with your Google account to create an isolated workspace with your own profile, YouTube channels, and live stats.
+          Connect your Google account to load your avatar, YouTube channels, live subscribers, and OAuth upload tokens into your own encrypted vault.
         </p>
 
-        <button class="google-btn" id="googleLoginBtn" onclick="app.startGoogleOAuth()">
+        <button class="google-btn" id="googleLoginBtn" onclick="app.startGoogleOAuth('primary')">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12S6.6 21.8 12 21.8c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/>
             <path fill="#34A853" d="M3.2 7.3l3.2 2.3C7.3 7.5 9.5 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 8.2 2.2 4.9 4.3 3.2 7.3z"/>
@@ -65,7 +65,7 @@
           <summary>Your Google OAuth Client Credentials (kept private in your vault)</summary>
           <div style="padding-top:10px">
             <p class="help-text">
-              Redirect URI for your Google Cloud OAuth Client:
+              Redirect URI for Google Cloud Console:
               <br/><code id="redirectUriCode">http://127.0.0.1:8765/oauth/youtube/callback</code>
               <button class="mini-btn" style="margin-left:6px" onclick="app.copyRedirectUri()">Copy</button>
             </p>
@@ -74,8 +74,11 @@
               <input id="oauthClientIdInput" type="text" placeholder="your-client-id.apps.googleusercontent.com" />
             </div>
             <div class="form-row">
-              <label for="oauthClientSecretInput">Your Client Secret (optional for PKCE / required for Web/Desktop)</label>
-              <input id="oauthClientSecretInput" type="password" placeholder="GOCSPX-… (stored encrypted on device)" />
+              <label for="oauthClientSecretInput">Your Client Secret</label>
+              <div class="secret-wrap">
+                <input id="oauthClientSecretInput" type="password" placeholder="GOCSPX-… (optional for PKCE)" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('oauthClientSecretInput')">👁</button>
+              </div>
             </div>
           </div>
         </details>
@@ -87,7 +90,7 @@
           <span class="badge">PIN Protected</span>
         </div>
         <p class="help-text">
-          Create your own private workspace. Everyone configures only their own channels, repos, and secrets.
+          Set up your own workspace with a Passcode, custom theme, and channel IDs. Add your API keys &amp; repos inside Settings anytime.
         </p>
         <div class="form-row">
           <label for="newNameInput">Your Name / Studio Title</label>
@@ -98,7 +101,7 @@
           <input id="newEmailInput" type="text" placeholder="e.g. me@gmail.com or @MyChannel" />
         </div>
         <div class="form-row">
-          <label for="newPinInput">Workspace Passcode / PIN (optional, locks your secrets)</label>
+          <label for="newPinInput">Passcode / PIN (locks your secrets &amp; API keys)</label>
           <input id="newPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN (recommended)" />
         </div>
         <div class="form-row">
@@ -152,7 +155,7 @@
         </div>
         <div>
           <div class="brand-title" id="headerStudioTitle">ClipForge Studio</div>
-          <div class="brand-sub" id="clockSub">Private Encrypted Workspace</div>
+          <div class="brand-sub" id="clockSub">Encrypted Workspace • 0% Heavy RAM</div>
         </div>
       </div>
       <div class="top-actions">
@@ -160,7 +163,7 @@
           <span class="avatar-circle" id="topAvatar">C</span>
           <span class="user-chip-name" id="topUserName">Account</span>
         </button>
-        <button class="icon-btn" id="lockBtn" title="Lock workspace" onclick="app.lockAndSwitchAccount()">🔒</button>
+        <button class="icon-btn" id="lockBtn" title="Lock & Switch" onclick="app.lockAndSwitchAccount()">🔒</button>
         <button class="icon-btn" id="refreshAllBtn" title="Refresh">↻</button>
       </div>
     </header>
@@ -176,13 +179,21 @@
               <div class="avatar-lg" id="profAvatarLg">C</div>
               <div>
                 <div class="hero-title" id="profName">Creator</div>
-                <div class="hero-sub" id="profEmail">Private Session</div>
+                <div class="hero-sub" id="profEmail">Encrypted Session</div>
                 <div class="profile-tags" id="profTags"></div>
               </div>
             </div>
             <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Switch User</button>
           </div>
           <div id="profGoogleStats" class="google-stats hidden"></div>
+        </div>
+
+        <div id="setupChecklistCard" class="card hidden">
+          <div class="card-title-row">
+            <h2>Finish Your Setup</h2>
+            <button class="mini-btn" onclick="app.switchTab('settings')">Open Vault →</button>
+          </div>
+          <div class="step-chips" id="setupChipsRow"></div>
         </div>
 
         <div class="kpi-grid" id="overviewKpiGrid">
@@ -242,7 +253,7 @@
             <span class="muted">Tap video to open YouTube</span>
           </div>
           <div id="combinedFeed" class="feed-list">
-            <div class="empty-state">Add your Channel ID or connect Google in Settings to load your videos.</div>
+            <div class="empty-state">Add your Channel ID or sign in with Google in Settings to load videos.</div>
           </div>
         </div>
       </section>
@@ -375,31 +386,33 @@
         </div>
       </section>
 
-      <!-- PRIVATE SETTINGS & SECURITY TAB -->
+      <!-- SETTINGS, API KEYS & SECRET SYNC TAB -->
       <section class="tab-panel" id="tab-settings">
+        <div class="shield-bar">
+          <span>🛡 Screen Shield Active — Screenshots blocked in Settings</span>
+          <span id="pinStatusBadge">No PIN</span>
+        </div>
+
         <div class="card">
           <div class="card-title-row">
             <h2>Workspace &amp; Security</h2>
-            <span class="badge ok" id="pinStatusBadge">Unlocked</span>
+            <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Switch</button>
           </div>
-          <p class="help-text">
-            Everything here is encrypted using <strong>Android Keystore AES-256-GCM</strong> strictly for your active profile. Other users never see your secrets or channels.
-          </p>
           <div class="form-row">
-            <label for="wsTitleInput">Your Studio Display Name</label>
+            <label for="wsTitleInput">Studio Display Name</label>
             <input id="wsTitleInput" type="text" placeholder="My Studio" />
           </div>
           <div class="form-row">
-            <label for="wsLayoutSelect">Your Interface Layout</label>
+            <label for="wsLayoutSelect">Interface Layout</label>
             <select id="wsLayoutSelect">
-              <option value="dual">Dual Studio (Clips Engine + 3D Story Engine)</option>
+              <option value="dual">Dual Studio (Clips Engine + 3D Stories)</option>
               <option value="youtube">Personal YouTube Channel Focus</option>
               <option value="clips">Clips Engine Only</option>
               <option value="town">3D Story Engine Only</option>
             </select>
           </div>
           <div class="form-row">
-            <label for="wsAccentSelect">Your Theme Accent</label>
+            <label for="wsAccentSelect">Personal Theme Color</label>
             <select id="wsAccentSelect">
               <option value="violet">Cosmic Violet</option>
               <option value="cyan">Cyber Cyan</option>
@@ -409,10 +422,10 @@
             </select>
           </div>
           <div class="form-row">
-            <label for="wsPinInput">Passcode Lock (leave blank to keep existing PIN)</label>
-            <input id="wsPinInput" type="password" inputmode="numeric" placeholder="Set new 4+ digit PIN" />
+            <label for="wsPinInput">New Passcode / PIN (blank keeps current PIN)</label>
+            <input id="wsPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN (auto-locks after 3m)" />
           </div>
-          <div class="btn-row" style="margin-bottom:8px">
+          <div class="btn-row">
             <button class="secondary-btn" onclick="app.removeMyPin()">Remove PIN</button>
             <button class="secondary-btn" onclick="app.exportMyConfig()">Export Backup</button>
             <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
@@ -421,20 +434,46 @@
 
         <div class="card">
           <div class="card-title-row">
-            <h2>Your Private Credentials &amp; Channels</h2>
+            <h2>Your API Keys &amp; Credentials</h2>
             <span class="badge" id="ghAuthBadge">Read-Only</span>
           </div>
           <div class="form-row">
-            <label for="ghTokenInput">Your GitHub Personal Access Token (repo + workflow)</label>
-            <input id="ghTokenInput" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
+            <label for="ghTokenInput">
+              <span>GitHub PAT (repo + workflow)</span>
+              <button class="mini-btn" type="button" onclick="app.openExternal('https://github.com/settings/tokens/new?scopes=repo,workflow&description=ClipForgeStudio')">Get Token ↗</button>
+            </label>
+            <div class="secret-wrap">
+              <input id="ghTokenInput" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
+              <button class="eye-btn" type="button" onclick="app.toggleEye('ghTokenInput')">👁</button>
+            </div>
           </div>
           <div class="form-row">
-            <label for="wsOAuthCidInput">Your Google OAuth Client ID (per-user)</label>
-            <input id="wsOAuthCidInput" type="password" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
+            <label for="aiKeyInput">
+              <span>Gemini AI API Key (PEAKCUT_AI_KEY)</span>
+              <button class="mini-btn" type="button" onclick="app.openExternal('https://aistudio.google.com/apikey')">Get Key ↗</button>
+            </label>
+            <div class="secret-wrap">
+              <input id="aiKeyInput" type="password" placeholder="AIza…" autocomplete="off" />
+              <button class="eye-btn" type="button" onclick="app.toggleEye('aiKeyInput')">👁</button>
+            </div>
           </div>
           <div class="form-row">
-            <label for="wsOAuthSecInput">Your Google OAuth Client Secret (per-user)</label>
-            <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
+            <label for="wsOAuthCidInput">Google OAuth Client ID (per-user)</label>
+            <input id="wsOAuthCidInput" type="text" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="wsOAuthSecInput">Google OAuth Client Secret (per-user)</label>
+            <div class="secret-wrap">
+              <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
+              <button class="eye-btn" type="button" onclick="app.toggleEye('wsOAuthSecInput')">👁</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Channels &amp; Cloud Repositories</h2>
+            <span class="muted">Private to you</span>
           </div>
           <div class="form-row">
             <label for="personalCidInput">Personal YouTube Channel ID</label>
@@ -453,6 +492,19 @@
             <input id="peakCidInput" type="text" placeholder="UC..." />
           </div>
           <div class="form-row">
+            <label for="peakRtInput">
+              <span>Clips YouTube OAuth Refresh Token</span>
+              <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('clips')">Connect Google</button>
+            </label>
+            <div class="secret-wrap">
+              <input id="peakRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
+              <button class="eye-btn" type="button" onclick="app.toggleEye('peakRtInput')">👁</button>
+            </div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid rgba(255,255,255,0.06);margin:14px 0"/>
+
+          <div class="form-row">
             <label for="townLabelInput">3D Stories Channel Label</label>
             <input id="townLabelInput" type="text" placeholder="e.g. 3D Stories" />
           </div>
@@ -464,9 +516,33 @@
             <label for="townCidInput">3D Stories YouTube Channel ID</label>
             <input id="townCidInput" type="text" placeholder="UC..." />
           </div>
+          <div class="form-row">
+            <label for="townRtInput">
+              <span>3D Stories YouTube OAuth Refresh Token</span>
+              <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('town')">Connect Google</button>
+            </label>
+            <div class="secret-wrap">
+              <input id="townRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
+              <button class="eye-btn" type="button" onclick="app.toggleEye('townRtInput')">👁</button>
+            </div>
+          </div>
+
           <div class="btn-row">
-            <button class="primary-btn btn-purple-solid" onclick="app.saveSettings()">Encrypt &amp; Save</button>
-            <button class="secondary-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Exit</button>
+            <button class="primary-btn btn-purple-solid" onclick="app.saveSettings()">Encrypt &amp; Save Vault</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>1-Tap Sync Secrets to GitHub</h2>
+            <span class="badge ok">Libsodium Sealed</span>
+          </div>
+          <p class="help-text">
+            Encrypts your keys on-device with Libsodium (<code>crypto_box_seal</code>) and pushes them directly to your GitHub repo secrets so cloud workflows work automatically.
+          </p>
+          <div class="btn-row">
+            <button class="primary-btn btn-green-solid" onclick="app.syncRepoSecrets('clips')">Sync Clips Repo Secrets</button>
+            <button class="primary-btn btn-cyan-solid" onclick="app.syncRepoSecrets('town')">Sync 3D Repo Secrets</button>
           </div>
         </div>
 
@@ -476,9 +552,9 @@
             <span class="muted">Secret age tracker</span>
           </div>
           <div id="oauthHealthBox" class="health-list">
-            <div class="empty-state">Add your GitHub token &amp; repos above to check secret ages.</div>
+            <div class="empty-state">Add your GitHub token &amp; repos above to track secret ages.</div>
           </div>
-          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.2.0 • AES-256-GCM</div>
+          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.3.0 • AES-256 + PBKDF2 + Libsodium</div>
         </div>
       </section>
     </main>
