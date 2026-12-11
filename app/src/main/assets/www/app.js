@@ -943,6 +943,77 @@
       }
     },
 
+    async openSupportModal() {
+      const defaultCfg = {
+        supportUrl: '',
+        upiId: '',
+        upiName: 'ClipForge Studio',
+        message: 'ClipForge Studio is 100% free & unlocked forever. Every voluntary tip helps fund faster cloud templates & app updates!',
+      };
+      openModal(
+        'Support ClipForge Studio',
+        '100% Free & Ad-Free Forever • Voluntary Tip',
+        `<div class="empty-state">Checking creator support links…</div>`,
+        `<button class="secondary-btn" onclick="app.closeModal()">Maybe Later</button>`,
+        false
+      );
+      let cfg = { ...defaultCfg };
+      try {
+        const res = await nativeFetch(`https://raw.githubusercontent.com/hashimwani849-sys/ClipForgeStudio/main/SUPPORT.json?_=${Date.now()}`);
+        if (res.ok && res.body) {
+          const parsed = JSON.parse(res.body);
+          if (parsed && typeof parsed === 'object') cfg = { ...defaultCfg, ...parsed };
+        }
+      } catch {}
+
+      state._supportCfg = cfg;
+      const tipBtns = [];
+      if (cfg.supportUrl) {
+        tipBtns.push(`<button class="primary-btn btn-purple-solid" onclick="app.openExternal('${esc(cfg.supportUrl)}')">☕ Support via Tip Page ↗</button>`);
+      }
+      if (cfg.upiId) {
+        tipBtns.push(`<button class="primary-btn btn-cyan-solid" onclick="app.openUpiSupport()">🇮🇳 Support via UPI</button>`);
+        tipBtns.push(`<button class="secondary-btn" onclick="app.copySupportText('UPI ID', '${esc(cfg.upiId)}')">Copy UPI: ${esc(cfg.upiId)}</button>`);
+      }
+      const releaseUrl = 'https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest';
+      const repoUrl = 'https://github.com/hashimwani849-sys/ClipForgeStudio';
+      const privacyUrl = 'https://github.com/hashimwani849-sys/ClipForgeStudio/blob/main/PRIVACY_POLICY.md';
+      const bodyHtml = `
+        <p class="help-text" style="margin-top:0">${esc(cfg.message)}</p>
+        <div class="btn-row" style="flex-direction:column;gap:8px">
+          ${tipBtns.join('')}
+          <button class="secondary-btn" onclick="app.openExternal('${repoUrl}')">⭐ Star ClipForge Studio on GitHub ↗</button>
+          <button class="secondary-btn" onclick="app.copySupportText('App Download Link', '${releaseUrl}')">📋 Copy Latest APK Download Link</button>
+          <button class="secondary-btn" onclick="app.openExternal('${privacyUrl}')">🔒 Read Privacy Policy ↗</button>
+        </div>
+        ${!tipBtns.length ? '<div class="muted" style="margin-top:10px">Tip/UPI link not configured yet by the creator in <code>SUPPORT.json</code>. Sharing or starring the app still helps a ton!</div>' : ''}`;
+      const footHtml = `
+        <button class="secondary-btn" onclick="app.openFeedbackModal()">💬 Feedback</button>
+        <button class="primary-btn btn-purple-solid" onclick="app.closeModal()">Done</button>`;
+      openModal('Support ClipForge Studio', 'Optional Support • All Features Stay 100% Free', bodyHtml, footHtml, false);
+    },
+
+    openUpiSupport() {
+      const cfg = state._supportCfg || {};
+      if (!cfg.upiId) return;
+      const pn = encodeURIComponent(cfg.upiName || 'ClipForge Studio');
+      const pa = encodeURIComponent(cfg.upiId);
+      const tn = encodeURIComponent('ClipForge Studio Voluntary Support');
+      window.app.openExternal(`upi://pay?pa=${pa}&pn=${pn}&tn=${tn}&cu=INR`);
+      toast('Opening UPI app…');
+    },
+
+    copySupportText(label, txt) {
+      if (hasBridge() && window.ClipForgeBridge.copyText) {
+        window.ClipForgeBridge.copyText(label, String(txt || ''));
+        toast(`${label} copied!`);
+      } else if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(String(txt || '')).then(() => toast(`${label} copied!`));
+      } else {
+        toast(`${label}: ${txt}`);
+      }
+    },
+
     finishLockedGoogleSync(uid) {
       const pin = document.getElementById('pinCheckInput')?.value || '';
       const res = bridgeUnlockVault(uid, pin);
