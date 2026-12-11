@@ -6,5 +6,6 @@ local.properties
 *.jks
 *.keystore
 *.local.json
+*.local.*
 .idea/
 *.iml

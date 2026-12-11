@@ -38,6 +38,42 @@
       .catch((e) => ({ ok: false, status: 0, error: e.message, body: '' }));
   }
 
+  function nativeActivatePro(licenseKey) {
+    if (!hasBridge() || !window.ClipForgeBridge.activateProLicense) {
+      return Promise.resolve({ ok: false, error: 'License activation runs inside the Android APK.' });
+    }
+    const id = 'p_' + (reqSeq++);
+    return new Promise((resolve) => {
+      pendingHttp.set(id, resolve);
+      window.ClipForgeBridge.activateProLicense(id, licenseKey);
+    });
+  }
+
+  function refreshBillingState() {
+    let info = { isPro: false, plan: 'free', priceDisplay: '₹299 / $4.99 Lifetime', hasCheckoutUrl: false, checkoutUrl: '' };
+    if (hasBridge() && window.ClipForgeBridge.getBillingInfo) {
+      try { info = JSON.parse(window.ClipForgeBridge.getBillingInfo()); } catch {}
+    }
+    state.billing = info;
+
+    const authBtn = document.getElementById('authProBtn');
+    const topBtn = document.getElementById('topProBtn');
+    const upgCard = document.getElementById('upgradeBannerCard');
+    const priceTag = document.getElementById('proPriceTag');
+
+    if (authBtn) {
+      authBtn.textContent = info.isPro ? '★ ClipForge Pro Active' : `★ Free Plan • Upgrade (${info.priceDisplay})`;
+      authBtn.className = info.isPro ? 'pro-pill active' : 'pro-pill';
+    }
+    if (topBtn) {
+      topBtn.textContent = info.isPro ? 'PRO' : 'FREE';
+      topBtn.className = info.isPro ? 'pro-pill active' : 'pro-pill';
+    }
+    if (upgCard) upgCard.classList.toggle('hidden', Boolean(info.isPro));
+    if (priceTag) priceTag.textContent = info.priceDisplay || '₹299 / $4.99 Lifetime';
+    return info;
+  }
+
   function nativeSyncSecrets(repo, ghToken, secretsMap) {
     if (!hasBridge() || !window.ClipForgeBridge.syncGitHubSecrets) {
       return Promise.resolve({ ok: false, error: 'Libsodium sync runs inside the Android APK.' });
@@ -170,6 +206,7 @@
   }
 
   const state = {
+    billing: { isPro: false, plan: 'free', priceDisplay: '₹299 / $4.99 Lifetime', hasCheckoutUrl: false, checkoutUrl: '' },
     profiles: [],
     activeMeta: null,
     activeVault: null,
@@ -697,6 +734,7 @@
   }
 
   function enterUnlockedWorkspace(meta, vault) {
+    refreshBillingState();
     state.activeMeta = meta;
     state.activeVault = emptyVault(vault);
     document.getElementById('authGate').classList.add('hidden');
@@ -784,12 +822,77 @@
       return;
     }
 
+    if (!existing && state.profiles.length >= 1 && !state.billing.isPro) {
+      app.openUpgradeModal('Free tier includes 1 account. Upgrade to Pro for unlimited accounts.');
+      return;
+    }
+
     bridgeSaveVault(meta, nextVault, '');
     toast(`Signed in as ${u.email || u.name}!`);
     enterUnlockedWorkspace(meta, nextVault);
   };
 
   window.app = {
+    openUpgradeModal(reason = '') {
+      const b = refreshBillingState();
+      if (b.isPro) {
+        openModal(
+          '★ ClipForge Pro Active',
+          `Plan: ${b.plan || 'Lifetime'}`,
+          `<div class="banner ok" style="margin:0 0 12px">Your device has full ClipForge Pro unlocked (AES-256 encrypted license).</div>
+           <div class="feature-list">
+             <div>✓ Unlimited Multi-Account Switcher</div>
+             <div>✓ Dual Studio Mode (Clips + 3D Stories)</div>
+             <div>✓ 1-Tap Libsodium GitHub Secret Sync</div>
+             <div>✓ Story Script Inspector &amp; Custom Themes</div>
+             <div>✓ Encrypted Backup Export</div>
+           </div>`,
+          `<button class="secondary-btn" onclick="app.closeModal()">Close</button>`
+        );
+        return;
+      }
+
+      const reasonHtml = reason ? `<div class="banner" style="margin:0 0 10px">${esc(reason)}</div>` : '';
+      const buyBtn = b.hasCheckoutUrl
+        ? `<button class="primary-btn btn-purple-solid" onclick="app.openExternal('${esc(b.checkoutUrl)}')" style="width:100%;margin-bottom:12px">Buy Pro License (${esc(b.priceDisplay)}) ↗</button>`
+        : `<div class="banner" style="margin:0 0 10px">Checkout link not linked yet — ask seller for your Dodo / Pro License Key or configure PRO_CHECKOUT_URL in BillingConfig.</div>`;
+
+      openModal(
+        '★ Upgrade to ClipForge Pro',
+        `${b.priceDisplay} • Real Verified License`,
+        `${reasonHtml}
+         <div class="feature-list">
+           <div>✓ <strong>Unlimited Accounts</strong> &amp; instant switcher</div>
+           <div>✓ <strong>Dual Studio Mode</strong> (Clips + 3D Stories together)</div>
+           <div>✓ <strong>1-Tap Libsodium Secret Sync</strong> to GitHub repos</div>
+           <div>✓ <strong>Story Script Inspector</strong> &amp; <strong>Custom Themes</strong></div>
+           <div>✓ <strong>Encrypted JSON Backup Export</strong></div>
+         </div>
+         ${buyBtn}
+         <div class="form-row">
+           <label for="proKeyInput">Already paid? Paste your License Key</label>
+           <input id="proKeyInput" type="text" placeholder="Dodo license key or CFPRO..." autocomplete="off" />
+         </div>`,
+        `<button class="primary-btn btn-green-solid" onclick="app.submitProActivation()">Verify &amp; Unlock Pro</button>`,
+        true
+      );
+    },
+
+    async submitProActivation() {
+      const key = document.getElementById('proKeyInput')?.value?.trim() || '';
+      if (!key) { toast('Paste your license key first'); return; }
+      toast('Verifying license…');
+      const res = await nativeActivatePro(key);
+      if (!res.ok) {
+        toast(res.error || 'Invalid license key');
+        return;
+      }
+      refreshBillingState();
+      app.closeModal();
+      toast('★ ClipForge Pro unlocked!');
+      if (state.activeMeta) renderAll();
+    },
+
     toggleEye(inputId) {
       const el = document.getElementById(inputId);
       if (el) el.type = el.type === 'password' ? 'text' : 'password';
@@ -909,11 +1012,19 @@
     },
 
     async createCustomProfile() {
+      if (state.profiles.length >= 1 && !state.billing.isPro) {
+        app.openUpgradeModal('Free tier includes 1 account. Upgrade to Pro to add more accounts!');
+        return;
+      }
       const name = document.getElementById('newNameInput').value.trim() || 'My Studio';
       const email = document.getElementById('newEmailInput').value.trim() || 'private-profile';
       const pin = document.getElementById('newPinInput').value.trim();
-      const layoutMode = document.getElementById('newLayoutSelect').value;
-      const accent = document.getElementById('newAccentSelect').value;
+      let layoutMode = document.getElementById('newLayoutSelect').value;
+      let accent = document.getElementById('newAccentSelect').value;
+      if (!state.billing.isPro) {
+        if (layoutMode === 'dual') layoutMode = 'youtube';
+        accent = 'violet';
+      }
       const rawCid = document.getElementById('newChannelIdInput').value.trim();
       const customCid = await resolveChannelInput(rawCid || (email.startsWith('@') ? email : ''));
 
@@ -952,6 +1063,10 @@
     },
 
     submitImport() {
+      if (state.profiles.length >= 1 && !state.billing.isPro) {
+        app.openUpgradeModal('Importing a 2nd account requires ClipForge Pro.');
+        return;
+      }
       try {
         const obj = JSON.parse(document.getElementById('importJsonArea').value.trim());
         const pin = document.getElementById('importPinInput').value.trim();
@@ -969,6 +1084,8 @@
         const vault = emptyVault(obj);
         const saved = bridgeSaveVault(meta, vault, pin);
         meta.hasPin = saved.hasPin;
+        if (saved.layoutMode) meta.layoutMode = saved.layoutMode;
+        if (saved.accent) meta.accent = saved.accent;
         app.closeModal();
         enterUnlockedWorkspace(meta, vault);
         toast('Encrypted & imported!');
@@ -978,6 +1095,10 @@
     },
 
     exportMyConfig() {
+      if (!state.billing.isPro) {
+        app.openUpgradeModal('Encrypted Backup Export is a ClipForge Pro feature.');
+        return;
+      }
       const m = state.activeMeta;
       const v = state.activeVault;
       if (!m || !v) return;
@@ -1015,6 +1136,10 @@
     },
 
     async syncRepoSecrets(target) {
+      if (!state.billing.isPro) {
+        app.openUpgradeModal('1-Tap Libsodium Secret Sync requires ClipForge Pro.');
+        return;
+      }
       app.saveSettings();
       const v = state.activeVault;
       if (!v?.ghToken) {
@@ -1186,6 +1311,10 @@
     },
 
     async inspectStory(slug) {
+      if (!state.billing.isPro) {
+        app.openUpgradeModal('Full Story Script Inspector requires ClipForge Pro.');
+        return;
+      }
       const v = state.activeVault;
       if (!v?.townRepo) return;
       openModal(slug, 'Loading story.json…', '<div class="empty-state">Fetching script…</div>');
@@ -1212,9 +1341,16 @@
       const v = state.activeVault;
       if (!m || !v) return;
 
+      const reqLayout = document.getElementById('wsLayoutSelect').value;
+      const reqAccent = document.getElementById('wsAccentSelect').value;
+      if (!state.billing.isPro && (reqLayout === 'dual' || reqAccent !== 'violet')) {
+        app.openUpgradeModal('Dual Studio Mode & Custom Theme Accents require ClipForge Pro.');
+        return;
+      }
+
       const newPin = document.getElementById('wsPinInput').value.trim();
-      m.layoutMode = document.getElementById('wsLayoutSelect').value;
-      m.accent = document.getElementById('wsAccentSelect').value;
+      m.layoutMode = reqLayout;
+      m.accent = reqAccent;
 
       const nextVault = emptyVault({
         ...v,
@@ -1261,6 +1397,7 @@
     } catch {}
   }
 
+  refreshBillingState();
   state.profiles = bridgeListProfiles();
   const lastUid = hasBridge() ? window.ClipForgeBridge.getLastUid() : '';
   const lastProfile = state.profiles.find((p) => p.uid === lastUid);

@@ -27,6 +27,9 @@
         </div>
         <h1>ClipForge Studio</h1>
         <p>Hardware-encrypted multi-user creator studio. Every user has an isolated AES-256 vault, Google login &amp; custom interface.</p>
+        <div style="margin-top:10px">
+          <button class="pro-pill" id="authProBtn" onclick="app.openUpgradeModal()">★ Free Plan • Upgrade / Activate Pro</button>
+        </div>
       </div>
 
       <div id="savedProfilesCard" class="card hidden">
@@ -159,6 +162,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button class="pro-pill" id="topProBtn" onclick="app.openUpgradeModal()">FREE</button>
         <button class="user-chip" id="userChipBtn" onclick="app.lockAndSwitchAccount()">
           <span class="avatar-circle" id="topAvatar">C</span>
           <span class="user-chip-name" id="topUserName">Account</span>
@@ -194,6 +198,17 @@
             <button class="mini-btn" onclick="app.switchTab('settings')">Open Vault →</button>
           </div>
           <div class="step-chips" id="setupChipsRow"></div>
+        </div>
+
+        <div id="upgradeBannerCard" class="card pro-card">
+          <div class="card-title-row">
+            <h2>★ Upgrade to ClipForge Pro</h2>
+            <span class="badge warn" id="proPriceTag">₹299 / $4.99 Lifetime</span>
+          </div>
+          <p class="help-text" style="margin-bottom:8px">
+            Free includes <strong>1 account &amp; 1 channel</strong>. Upgrade to unlock Unlimited Multi-Account switching, Dual Studio (Clips + 3D), 1-Tap Libsodium Secret Sync, Story Script Inspector &amp; Custom Themes.
+          </p>
+          <button class="primary-btn btn-purple-solid" onclick="app.openUpgradeModal()">Upgrade or Activate Pro Key</button>
         </div>
 
         <div class="kpi-grid" id="overviewKpiGrid">
@@ -534,7 +549,7 @@
 
         <div class="card">
           <div class="card-title-row">
-            <h2>1-Tap Sync Secrets to GitHub</h2>
+            <h2>1-Tap Sync Secrets to GitHub <span class="pro-pill" style="margin-left:4px">PRO</span></h2>
             <span class="badge ok">Libsodium Sealed</span>
           </div>
           <p class="help-text">

@@ -64,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.3.${{ github.run_number }}"
+          TAG="v1.4.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "World-ready encrypted multi-user Creator Studio APK (AndroidKeyStore AES-256-GCM + PBKDF2 PIN Lock + Screen Shield + Libsodium GitHub Secret Sync + Google Sign-In)."
+            --notes "ClipForge Studio with Free/Pro licensing (Dodo Payments License API + ECDSA P-256 verification), AES-256 vaults, PBKDF2 PIN lock, and Google Sign-In."

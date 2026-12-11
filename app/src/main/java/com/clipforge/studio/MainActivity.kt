@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -42,9 +43,12 @@ import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -80,6 +84,7 @@ class MainActivity : Activity() {
         private const val KEY_ALIAS = "clipforge_master_aes_v1"
         private const val PREF_INDEX = "clipforge_profile_index_v2"
         private const val PREF_VAULTS = "clipforge_encrypted_vaults_v2"
+        private const val PREF_LICENSE = "clipforge_license_v1"
         private const val AUTO_LOCK_MS = 180_000L
         private const val PBKDF2_ITERATIONS = 100_000
         private const val APP_HOST = "clipforge.local"
@@ -193,6 +198,7 @@ class MainActivity : Activity() {
             }
 
             wv.loadUrl("https://$APP_HOST/www/index.html")
+            revalidateDodoInBackground()
         } catch (t: Throwable) {
             showCrashFallback(t)
         }
@@ -354,6 +360,84 @@ class MainActivity : Activity() {
         return MessageDigest.isEqual(computed.toByteArray(), expected.toByteArray())
     }
 
+    // ---- Hardware-Encrypted Pro License / Billing Verification ----
+    private fun readLicenseObj(): JSONObject {
+        return try {
+            val enc = getSharedPreferences(PREF_LICENSE, Context.MODE_PRIVATE).getString("lic", "") ?: ""
+            if (enc.isEmpty()) JSONObject() else JSONObject(decryptString(enc))
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+    }
+
+    private fun saveLicenseObj(obj: JSONObject) {
+        getSharedPreferences(PREF_LICENSE, Context.MODE_PRIVATE)
+            .edit()
+            .putString("lic", encryptString(obj.toString()))
+            .apply()
+    }
+
+    private fun isProActive(): Boolean {
+        val lic = readLicenseObj()
+        return lic.optString("tier", "free") == "pro"
+    }
+
+    private fun verifySignedProCert(certStr: String): JSONObject? {
+        return try {
+            val parts = certStr.trim().split(".")
+            if (parts.size != 3 || parts[0] != "CFPRO") return null
+            val payloadB64 = parts[1]
+            val sigBytes = Base64.decode(parts[2], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val pubBytes = Base64.decode(BillingConfig.OWNER_PUBLIC_KEY_B64, Base64.DEFAULT)
+            val pubKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pubBytes))
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(pubKey)
+            verifier.update(payloadB64.toByteArray(StandardCharsets.US_ASCII))
+            if (!verifier.verify(sigBytes)) return null
+
+            val payloadJson = String(
+                Base64.decode(payloadB64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
+                StandardCharsets.UTF_8
+            )
+            val obj = JSONObject(payloadJson)
+            if (obj.optString("tier", "") == "pro") obj else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun revalidateDodoInBackground() {
+        val lic = readLicenseObj()
+        if (lic.optString("tier") != "pro" || lic.optString("source") != "dodo") return
+        val lastCheck = lic.optLong("verifiedAtMs", 0L)
+        if (System.currentTimeMillis() - lastCheck < 86_400_000L) return
+        val key = lic.optString("licenseKey", "")
+        if (key.isEmpty()) return
+
+        executor.execute {
+            try {
+                val headers = JSONObject().put("Content-Type", "application/json")
+                val body = JSONObject().put("license_key", key).toString()
+                val (code, resp) = executeHttpWithRedirects(
+                    "https://live.dodopayments.com/licenses/validate",
+                    "POST",
+                    headers,
+                    body,
+                    0
+                )
+                if (code in 200..299) {
+                    val json = JSONObject(resp)
+                    if (json.optBoolean("valid", false)) {
+                        lic.put("verifiedAtMs", System.currentTimeMillis())
+                        saveLicenseObj(lic)
+                    } else {
+                        saveLicenseObj(JSONObject().put("tier", "free"))
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
     private fun readProfileIndex(): JSONArray {
         val prefs = getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
         val raw = prefs.getString("profiles", "[]") ?: "[]"
@@ -373,21 +457,120 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "1.3.7")
+                .put("version", "1.4.0")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
         }
 
         @JavascriptInterface
+        fun getBillingInfo(): String {
+            val lic = readLicenseObj()
+            return JSONObject()
+                .put("isPro", lic.optString("tier", "free") == "pro")
+                .put("plan", lic.optString("plan", "free"))
+                .put("source", lic.optString("source", ""))
+                .put("priceDisplay", BillingConfig.PRO_PRICE_DISPLAY)
+                .put("hasCheckoutUrl", BillingConfig.PRO_CHECKOUT_URL.isNotBlank())
+                .put("checkoutUrl", BillingConfig.PRO_CHECKOUT_URL)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun activateProLicense(reqId: String, rawKey: String) {
+            executor.execute {
+                val out = JSONObject()
+                try {
+                    val key = rawKey.trim()
+                    if (key.isEmpty()) throw RuntimeException("Enter a license key first.")
+
+                    // 1) Try ECDSA P-256 signed Pro certificate (CFPRO...)
+                    if (key.startsWith("CFPRO.")) {
+                        val cert = verifySignedProCert(key)
+                            ?: throw RuntimeException("Invalid or tampered Pro certificate signature.")
+                        val licObj = JSONObject()
+                            .put("tier", "pro")
+                            .put("plan", cert.optString("plan", "lifetime_pro"))
+                            .put("source", "signed")
+                            .put("licenseKey", key.take(24) + "...")
+                            .put("verifiedAtMs", System.currentTimeMillis())
+                        saveLicenseObj(licObj)
+                        out.put("ok", true)
+                        out.put("plan", licObj.optString("plan"))
+                    } else {
+                        // 2) Verify against live Dodo Payments Public License API
+                        val headers = JSONObject().put("Content-Type", "application/json")
+                        val valBody = JSONObject().put("license_key", key).toString()
+                        val (vCode, vResp) = executeHttpWithRedirects(
+                            "https://live.dodopayments.com/licenses/validate",
+                            "POST",
+                            headers,
+                            valBody,
+                            0
+                        )
+                        val vJson = try { JSONObject(vResp) } catch (_: Exception) { JSONObject() }
+                        if (vCode !in 200..299 || !vJson.optBoolean("valid", false)) {
+                            val err = vJson.optString("message", vJson.optString("error", "License key not valid (HTTP $vCode)"))
+                            throw RuntimeException(err)
+                        }
+                        if (BillingConfig.DODO_PRODUCT_ID.isNotBlank()) {
+                            val pid = vJson.optString("product_id", "")
+                            if (pid.isNotBlank() && pid != BillingConfig.DODO_PRODUCT_ID) {
+                                throw RuntimeException("License key belongs to a different product.")
+                            }
+                        }
+
+                        // Record device activation instance cleanly
+                        val devId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
+                        val actBody = JSONObject()
+                            .put("license_key", key)
+                            .put("name", "ClipForge-${devId.take(8)}")
+                            .toString()
+                        executeHttpWithRedirects(
+                            "https://live.dodopayments.com/licenses/activate",
+                            "POST",
+                            headers,
+                            actBody,
+                            0
+                        )
+
+                        val licObj = JSONObject()
+                            .put("tier", "pro")
+                            .put("plan", "dodo_lifetime")
+                            .put("source", "dodo")
+                            .put("licenseKey", key)
+                            .put("verifiedAtMs", System.currentTimeMillis())
+                        saveLicenseObj(licObj)
+                        out.put("ok", true)
+                        out.put("plan", "dodo_lifetime")
+                    }
+                } catch (e: Throwable) {
+                    out.put("ok", false)
+                    out.put("error", e.message ?: "Activation failed")
+                }
+
+                val jsPayload = JSONObject.quote(out.toString())
+                val jsId = JSONObject.quote(reqId)
+                runOnUiThread {
+                    webView?.evaluateJavascript(
+                        "window.__nativeHttpCallback && window.__nativeHttpCallback($jsId, JSON.parse($jsPayload));",
+                        null
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun deactivateProLicense() {
+            saveLicenseObj(JSONObject().put("tier", "free"))
+        }
+
+        @JavascriptInterface
         fun setPrivacyShield(enabled: Boolean) {
             runOnUiThread {
                 try {
-                    if (enabled) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    }
+                    if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } catch (_: Throwable) {}
             }
         }
@@ -405,7 +588,7 @@ class MainActivity : Activity() {
                         .put("email", p.optString("email"))
                         .put("avatarUrl", p.optString("avatarUrl"))
                         .put("accent", p.optString("accent", "violet"))
-                        .put("layoutMode", p.optString("layoutMode", "dual"))
+                        .put("layoutMode", p.optString("layoutMode", "youtube"))
                         .put("authType", p.optString("authType", "profile"))
                         .put("hasPin", p.optBoolean("hasPin", false))
                 )
@@ -434,17 +617,31 @@ class MainActivity : Activity() {
                     }
                 }
 
+                // Native Pro enforcement: Free tier allows 1 account only
+                if (existingObj == null && arr.length() >= 1 && !isProActive()) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("code", "PRO_REQUIRED")
+                        .put("error", "Free tier supports 1 account. Upgrade to ClipForge Pro for unlimited accounts.")
+                        .toString()
+                }
+
                 if (existingObj != null && existingObj.optBoolean("hasPin", false) && unlockedUid != uid) {
                     return JSONObject().put("ok", false).put("error", "Profile is locked").toString()
                 }
+
+                val requestedLayout = meta.optString("layoutMode", "youtube")
+                val requestedAccent = meta.optString("accent", "violet")
+                val effectiveLayout = if (!isProActive() && requestedLayout == "dual") "youtube" else requestedLayout
+                val effectiveAccent = if (!isProActive()) "violet" else requestedAccent
 
                 val entry = existingObj ?: JSONObject()
                 entry.put("uid", uid)
                 entry.put("name", meta.optString("name", "Creator"))
                 entry.put("email", meta.optString("email", ""))
                 entry.put("avatarUrl", meta.optString("avatarUrl", ""))
-                entry.put("accent", meta.optString("accent", "violet"))
-                entry.put("layoutMode", meta.optString("layoutMode", "dual"))
+                entry.put("accent", effectiveAccent)
+                entry.put("layoutMode", effectiveLayout)
                 entry.put("authType", meta.optString("authType", "profile"))
 
                 if (newPin == "__REMOVE_PIN__") {
@@ -480,7 +677,12 @@ class MainActivity : Activity() {
 
                 unlockedUid = uid
                 unlockedHasPin = entry.optBoolean("hasPin", false)
-                JSONObject().put("ok", true).put("hasPin", unlockedHasPin).toString()
+                JSONObject()
+                    .put("ok", true)
+                    .put("hasPin", unlockedHasPin)
+                    .put("layoutMode", effectiveLayout)
+                    .put("accent", effectiveAccent)
+                    .toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("error", e.message ?: "Save failed").toString()
             }
@@ -544,9 +746,7 @@ class MainActivity : Activity() {
             unlockedUid = null
             unlockedHasPin = false
             backgroundedAtMs = 0L
-            runOnUiThread {
-                webView?.clearFormData()
-            }
+            runOnUiThread { webView?.clearFormData() }
         }
 
         @JavascriptInterface
@@ -584,6 +784,9 @@ class MainActivity : Activity() {
             executor.execute {
                 val results = JSONObject()
                 try {
+                    if (!isProActive()) {
+                        throw RuntimeException("1-Tap Libsodium Secret Sync requires ClipForge Pro.")
+                    }
                     val lazySodium = LazySodiumAndroid(SodiumAndroid(), StandardCharsets.UTF_8)
                     val authHeaders = JSONObject()
                         .put("Accept", "application/vnd.github+json")
@@ -635,11 +838,7 @@ class MainActivity : Activity() {
                             putBody,
                             0
                         )
-                        if (putCode in 200..299) {
-                            synced.put(sName)
-                        } else {
-                            failed.put("$sName: HTTP $putCode ${putResp.take(80)}")
-                        }
+                        if (putCode in 200..299) synced.put(sName) else failed.put("$sName: HTTP $putCode ${putResp.take(80)}")
                     }
 
                     results.put("ok", failed.length() == 0)
@@ -862,9 +1061,7 @@ class MainActivity : Activity() {
                 "grant_type" to "authorization_code",
                 "code_verifier" to codeVerifier
             )
-            if (clientSecret.isNotEmpty()) {
-                formPairs.add("client_secret" to clientSecret)
-            }
+            if (clientSecret.isNotEmpty()) formPairs.add("client_secret" to clientSecret)
             val formBody = formPairs.joinToString("&") { (k, v) ->
                 "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
             }
@@ -981,7 +1178,7 @@ class MainActivity : Activity() {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.3.7")
+                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.4.0")
                 val keys = headers.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
@@ -991,9 +1188,7 @@ class MainActivity : Activity() {
 
             if (bodyStr.isNotEmpty() && method.uppercase() in listOf("POST", "PUT", "PATCH")) {
                 conn.doOutput = true
-                conn.outputStream.use { os ->
-                    os.write(bodyStr.toByteArray(StandardCharsets.UTF_8))
-                }
+                conn.outputStream.use { os -> os.write(bodyStr.toByteArray(StandardCharsets.UTF_8)) }
             }
 
             val code = conn.responseCode
