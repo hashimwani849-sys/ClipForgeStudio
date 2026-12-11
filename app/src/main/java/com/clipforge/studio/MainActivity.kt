@@ -1164,74 +1164,75 @@ class MainActivity : Activity() {
             return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         }
 
-        private fun executeHttpWithRedirects(
-            urlStr: String,
-            method: String,
-            headers: JSONObject,
-            bodyStr: String,
-            depth: Int
-        ): Pair<Int, String> {
-            if (depth > 5) throw RuntimeException("Too many redirects")
-            val url = URL(urlStr)
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = method.uppercase()
-                connectTimeout = 15000
-                readTimeout = 25000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.4.0")
-                val keys = headers.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    setRequestProperty(k, headers.optString(k, ""))
-                }
-            }
+    }
 
-            if (bodyStr.isNotEmpty() && method.uppercase() in listOf("POST", "PUT", "PATCH")) {
-                conn.doOutput = true
-                conn.outputStream.use { os -> os.write(bodyStr.toByteArray(StandardCharsets.UTF_8)) }
+    private fun executeHttpWithRedirects(
+        urlStr: String,
+        method: String,
+        headers: JSONObject,
+        bodyStr: String,
+        depth: Int
+    ): Pair<Int, String> {
+        if (depth > 5) throw RuntimeException("Too many redirects")
+        val url = URL(urlStr)
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method.uppercase()
+            connectTimeout = 15000
+            readTimeout = 25000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.4.0")
+            val keys = headers.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                setRequestProperty(k, headers.optString(k, ""))
             }
-
-            val code = conn.responseCode
-            if (code in 300..399) {
-                val loc = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (!loc.isNullOrBlank()) {
-                    val nextUrl = URL(url, loc)
-                    val nextHeaders = JSONObject(headers.toString())
-                    if (!nextUrl.host.equals(url.host, ignoreCase = true)) {
-                        nextHeaders.remove("Authorization")
-                    }
-                    return executeHttpWithRedirects(nextUrl.toString(), "GET", nextHeaders, "", depth + 1)
-                }
-            }
-
-            val stream: InputStream? = if (code >= 400) conn.errorStream else conn.inputStream
-            val text = if (stream != null) readStreamTail(stream, 350_000) else ""
-            conn.disconnect()
-            return Pair(code, text)
         }
 
-        private fun readStreamTail(stream: InputStream, maxBytes: Int): String {
-            val buf = ByteArray(8192)
-            val out = ByteArrayOutputStream()
-            stream.use {
-                while (true) {
-                    val n = it.read(buf)
-                    if (n <= 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > maxBytes * 2) {
-                        val raw = out.toByteArray()
-                        out.reset()
-                        out.write(raw, raw.size - maxBytes, maxBytes)
-                    }
+        if (bodyStr.isNotEmpty() && method.uppercase() in listOf("POST", "PUT", "PATCH")) {
+            conn.doOutput = true
+            conn.outputStream.use { os -> os.write(bodyStr.toByteArray(StandardCharsets.UTF_8)) }
+        }
+
+        val code = conn.responseCode
+        if (code in 300..399) {
+            val loc = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (!loc.isNullOrBlank()) {
+                val nextUrl = URL(url, loc)
+                val nextHeaders = JSONObject(headers.toString())
+                if (!nextUrl.host.equals(url.host, ignoreCase = true)) {
+                    nextHeaders.remove("Authorization")
+                }
+                return executeHttpWithRedirects(nextUrl.toString(), "GET", nextHeaders, "", depth + 1)
+            }
+        }
+
+        val stream: InputStream? = if (code >= 400) conn.errorStream else conn.inputStream
+        val text = if (stream != null) readStreamTail(stream, 350_000) else ""
+        conn.disconnect()
+        return Pair(code, text)
+    }
+
+    private fun readStreamTail(stream: InputStream, maxBytes: Int): String {
+        val buf = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        stream.use {
+            while (true) {
+                val n = it.read(buf)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                if (out.size() > maxBytes * 2) {
+                    val raw = out.toByteArray()
+                    out.reset()
+                    out.write(raw, raw.size - maxBytes, maxBytes)
                 }
             }
-            val finalBytes = out.toByteArray()
-            return if (finalBytes.size > maxBytes) {
-                String(finalBytes, finalBytes.size - maxBytes, maxBytes, StandardCharsets.UTF_8)
-            } else {
-                String(finalBytes, StandardCharsets.UTF_8)
-            }
+        }
+        val finalBytes = out.toByteArray()
+        return if (finalBytes.size > maxBytes) {
+            String(finalBytes, finalBytes.size - maxBytes, maxBytes, StandardCharsets.UTF_8)
+        } else {
+            String(finalBytes, StandardCharsets.UTF_8)
         }
     }
 }
