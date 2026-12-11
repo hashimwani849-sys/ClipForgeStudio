@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>ClipForge Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- MULTI-USER GOOGLE LOGIN / ENCRYPTED PROFILE GATE -->
+  <div id="authGate" class="auth-gate hidden">
+    <div class="auth-inner">
+      <div class="auth-hero">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="44" height="44">
+            <defs>
+              <linearGradient id="cfAuthGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FF3B5C"/>
+                <stop offset="55%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+            <rect width="36" height="36" rx="10" fill="#131722" stroke="#262D3F" stroke-width="1.2"/>
+            <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="url(#cfAuthGrad)"/>
+            <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#fff"/>
+          </svg>
+        </div>
+        <h1>ClipForge Studio</h1>
+        <p>Hardware-encrypted multi-user creator studio. Each user keeps separate Google credentials, channels &amp; secrets.</p>
+      </div>
+
+      <div id="savedProfilesCard" class="card hidden">
+        <div class="card-title-row">
+          <h2>Accounts on This Device</h2>
+          <span class="muted">AES-256 Encrypted</span>
+        </div>
+        <div id="savedProfilesList" class="stories-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <h2>Sign in with Google</h2>
+          <span class="badge ok">Per-User Vault</span>
+        </div>
+        <p class="help-text">
+          Sign in with your Google account to create an isolated workspace with your own profile, YouTube channels, and live stats.
+        </p>
+
+        <button class="google-btn" id="googleLoginBtn" onclick="app.startGoogleOAuth()">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12S6.6 21.8 12 21.8c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/>
+            <path fill="#34A853" d="M3.2 7.3l3.2 2.3C7.3 7.5 9.5 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 8.2 2.2 4.9 4.3 3.2 7.3z"/>
+            <path fill="#FBBC05" d="M12 21.8c2.4 0 4.5-.8 6-2.2l-2.9-2.3c-.8.6-1.8 1-3.1 1-2.4 0-4.5-1.6-5.2-3.9l-3.2 2.5c1.7 3 4.9 4.9 8.4 4.9z"/>
+            <path fill="#4285F4" d="M21.6 14.5c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.4-1.1 2.4-2.3 3.1l2.9 2.3c1.7-1.6 3.6-4.1 3.6-7.7z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div id="oauthWaitingBox" class="banner ok hidden" style="margin:10px 0 0">
+          <span>Waiting for Chrome sign-in to redirect back…</span>
+          <button class="mini-btn" onclick="app.cancelGoogleOAuth()">Cancel</button>
+        </div>
+
+        <details id="oauthConfigDetails" class="oauth-details">
+          <summary>Your Google OAuth Client Credentials (kept private in your vault)</summary>
+          <div style="padding-top:10px">
+            <p class="help-text">
+              Redirect URI for your Google Cloud OAuth Client:
+              <br/><code id="redirectUriCode">http://127.0.0.1:8765/oauth/youtube/callback</code>
+              <button class="mini-btn" style="margin-left:6px" onclick="app.copyRedirectUri()">Copy</button>
+            </p>
+            <div class="form-row">
+              <label for="oauthClientIdInput">Your Google OAuth Client ID</label>
+              <input id="oauthClientIdInput" type="text" placeholder="your-client-id.apps.googleusercontent.com" />
+            </div>
+            <div class="form-row">
+              <label for="oauthClientSecretInput">Your Client Secret (optional for PKCE / required for Web/Desktop)</label>
+              <input id="oauthClientSecretInput" type="password" placeholder="GOCSPX-… (stored encrypted on device)" />
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <h2>Create Private Creator Profile</h2>
+          <span class="badge">PIN Protected</span>
+        </div>
+        <p class="help-text">
+          Create your own private workspace. Everyone configures only their own channels, repos, and secrets.
+        </p>
+        <div class="form-row">
+          <label for="newNameInput">Your Name / Studio Title</label>
+          <input id="newNameInput" type="text" placeholder="e.g. My Creator Studio" />
+        </div>
+        <div class="form-row">
+          <label for="newEmailInput">Email or YouTube Handle</label>
+          <input id="newEmailInput" type="text" placeholder="e.g. me@gmail.com or @MyChannel" />
+        </div>
+        <div class="form-row">
+          <label for="newPinInput">Workspace Passcode / PIN (optional, locks your secrets)</label>
+          <input id="newPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN (recommended)" />
+        </div>
+        <div class="form-row">
+          <label for="newLayoutSelect">Interface Layout</label>
+          <select id="newLayoutSelect">
+            <option value="dual">Dual Studio (Clips Engine + 3D Stories Engine)</option>
+            <option value="youtube">Personal YouTube Channel Dashboard</option>
+            <option value="clips">Clips Engine Studio Only</option>
+            <option value="town">3D Story Engine Studio Only</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="newAccentSelect">Personal Theme Color</label>
+          <select id="newAccentSelect">
+            <option value="violet">Cosmic Violet</option>
+            <option value="cyan">Cyber Cyan</option>
+            <option value="crimson">Crimson Forge</option>
+            <option value="emerald">Emerald Creator</option>
+            <option value="amber">Solar Gold</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="newChannelIdInput">Your YouTube Channel ID or @handle (optional)</label>
+          <input id="newChannelIdInput" type="text" placeholder="UC... or @YourChannel" />
+        </div>
+        <div class="btn-row">
+          <button class="primary-btn btn-purple-solid" onclick="app.createCustomProfile()">Create Private Workspace</button>
+          <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28">
+            <defs>
+              <linearGradient id="cfGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FF3B5C"/>
+                <stop offset="55%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+            <rect width="36" height="36" rx="10" fill="#131722" stroke="#262D3F" stroke-width="1.2"/>
+            <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="url(#cfGrad)"/>
+            <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#fff"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" id="headerStudioTitle">ClipForge Studio</div>
+          <div class="brand-sub" id="clockSub">Private Encrypted Workspace</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="user-chip" id="userChipBtn" onclick="app.lockAndSwitchAccount()">
+          <span class="avatar-circle" id="topAvatar">C</span>
+          <span class="user-chip-name" id="topUserName">Account</span>
+        </button>
+        <button class="icon-btn" id="lockBtn" title="Lock workspace" onclick="app.lockAndSwitchAccount()">🔒</button>
+        <button class="icon-btn" id="refreshAllBtn" title="Refresh">↻</button>
+      </div>
+    </header>
+
+    <div id="tokenBanner" class="banner hidden"></div>
+
+    <main class="main-scroll" id="mainScroll">
+      <!-- OVERVIEW TAB -->
+      <section class="tab-panel active" id="tab-overview">
+        <div class="card profile-strip" id="activeProfileCard">
+          <div class="profile-row">
+            <div class="profile-left">
+              <div class="avatar-lg" id="profAvatarLg">C</div>
+              <div>
+                <div class="hero-title" id="profName">Creator</div>
+                <div class="hero-sub" id="profEmail">Private Session</div>
+                <div class="profile-tags" id="profTags"></div>
+              </div>
+            </div>
+            <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Switch User</button>
+          </div>
+          <div id="profGoogleStats" class="google-stats hidden"></div>
+        </div>
+
+        <div class="kpi-grid" id="overviewKpiGrid">
+          <div class="kpi-card kpi-peakcut" id="kpiCardPeak">
+            <div class="kpi-head">
+              <span class="pill pill-red" id="kpiPeakName">Clips Channel</span>
+              <span class="status-dot" id="dotPeakCut"></span>
+            </div>
+            <div class="kpi-val" id="ovPeakViews">—</div>
+            <div class="kpi-label">Feed Views • <span id="ovPeakTop">Top: —</span></div>
+            <div class="kpi-meta" id="ovPeakToday">Configure in Settings</div>
+          </div>
+
+          <div class="kpi-card kpi-town" id="kpiCardTown">
+            <div class="kpi-head">
+              <span class="pill pill-cyan" id="kpiTownName">3D Stories</span>
+              <span class="status-dot" id="dotTown"></span>
+            </div>
+            <div class="kpi-val" id="ovTownViews">—</div>
+            <div class="kpi-label">Feed Views • <span id="ovTownCount">— Shorts</span></div>
+            <div class="kpi-meta" id="ovTownToday">Configure in Settings</div>
+          </div>
+        </div>
+
+        <div class="card" id="goldenCard">
+          <div class="card-title-row">
+            <h2>Golden-Hour Windows (IST)</h2>
+            <span class="muted" id="istNowLabel">--:-- IST</span>
+          </div>
+          <div class="schedule-row" id="schedPeakRow">
+            <div>
+              <div class="sched-name" id="schedPeakTitle">Clips Daily Short</div>
+              <div class="sched-sub">7:30 PM IST • Stream/Viral Auto-Clipper</div>
+            </div>
+            <span class="badge" id="schedPeakBadge">Idle</span>
+          </div>
+          <div class="schedule-row" id="schedTownRow">
+            <div>
+              <div class="sched-name" id="schedTownTitle">3D Story Short</div>
+              <div class="sched-sub">8:15 PM IST • Cloud 3D Render Pipeline</div>
+            </div>
+            <span class="badge" id="schedTownBadge">Idle</span>
+          </div>
+        </div>
+
+        <div class="card" id="quickActionsCard">
+          <div class="card-title-row">
+            <h2>Quick Actions</h2>
+            <span class="muted" id="modeBadgeLabel">Workspace</span>
+          </div>
+          <div class="btn-grid" id="quickActionsGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Your Live Video Feed</h2>
+            <span class="muted">Tap video to open YouTube</span>
+          </div>
+          <div id="combinedFeed" class="feed-list">
+            <div class="empty-state">Add your Channel ID or connect Google in Settings to load your videos.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CLIPS ENGINE TAB -->
+      <section class="tab-panel" id="tab-peakcut">
+        <div class="card hero-strip hero-red">
+          <div class="hero-top">
+            <div>
+              <div class="hero-title" id="peakTabTitle">Clips Engine</div>
+              <div class="hero-sub">Cloud Auto-Clipper + Whisper + AI Workflows</div>
+            </div>
+            <button class="mini-btn" id="peakStudioBtn">YT Studio ↗</button>
+          </div>
+          <div class="hero-stats" id="peakHeroStats">No channel configured yet</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Run Clips Workflow</h2>
+            <span class="muted" id="peakRepoTag">Not set</span>
+          </div>
+          <div class="form-row">
+            <label for="peakModeSelect">Mode</label>
+            <select id="peakModeSelect">
+              <option value="auto">auto — Clip &amp; Publish Golden-Hour Short</option>
+              <option value="prepare_hero">prepare_hero — Stage Million-View Hero Clip</option>
+              <option value="prepare_only">prepare_only — Prepare Queue Only</option>
+              <option value="publish_only">publish_only — Publish Staged Clip Now</option>
+              <option value="long_video">long_video — Compile Long Video</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="peakTargetDay">Target IST Date (optional, YYYY-MM-DD)</label>
+            <input id="peakTargetDay" type="text" placeholder="e.g. 2026-12-12" />
+          </div>
+          <div class="btn-row">
+            <button class="primary-btn btn-red-solid" onclick="app.dispatchPeakCutFromForm()">Trigger viral-shorts.yml</button>
+            <button class="secondary-btn" onclick="app.dispatchPeakLong()">Long Compilation</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Clips Cloud Runs</h2>
+            <span class="muted">Tap to view logs</span>
+          </div>
+          <div id="peakRunsList" class="runs-list">
+            <div class="empty-state">Set your Clips Repo in Settings</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Your Clips Videos</h2>
+            <span class="muted" id="peakFeedCount"></span>
+          </div>
+          <div id="peakFeed" class="feed-list"></div>
+        </div>
+      </section>
+
+      <!-- 3D STORY ENGINE TAB -->
+      <section class="tab-panel" id="tab-town">
+        <div class="card hero-strip hero-cyan">
+          <div class="hero-top">
+            <div>
+              <div class="hero-title" id="townTabTitle">3D Story Engine</div>
+              <div class="hero-sub">Cloud Three.js 3D Renderer + Kokoro TTS + Auto Queue</div>
+            </div>
+            <button class="mini-btn" id="townStudioBtn">YT Studio ↗</button>
+          </div>
+          <div class="hero-stats" id="townHeroStats">No channel configured yet</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Render &amp; Publish 3D Short</h2>
+            <span class="muted" id="townRepoTag">Not set</span>
+          </div>
+          <div class="form-row">
+            <label for="townModeSelect">Mode</label>
+            <select id="townModeSelect">
+              <option value="auto">auto — Render 3D &amp; Upload Short</option>
+              <option value="test_render">test_render — Render Preview Only (No Upload)</option>
+              <option value="preview_drafts">preview_drafts — Preview Draft Stories</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="townStorySelect">Story (leave Auto for Queue Order)</label>
+            <select id="townStorySelect">
+              <option value="">Auto Queue Next Story</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="townScaleSelect">Quality / Resolution</label>
+            <select id="townScaleSelect">
+              <option value="0.67">0.67 — Fast HD + FXAA (~12–15 min)</option>
+              <option value="1.0">1.0 — Full 1080x1920 (~25 min)</option>
+            </select>
+          </div>
+          <button class="primary-btn btn-cyan-solid" onclick="app.dispatchTownFromForm()">Trigger town-shorts.yml</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Approved Stories Queue (<span id="storyCountBadge">0</span>)</h2>
+            <span class="muted">Tap to inspect script</span>
+          </div>
+          <div id="storiesList" class="stories-list">
+            <div class="empty-state">Set your 3D Stories Repo in Settings</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>3D Render Cloud Runs</h2>
+            <span class="muted">Tap to view logs</span>
+          </div>
+          <div id="townRunsList" class="runs-list">
+            <div class="empty-state">Set your 3D Stories Repo in Settings</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>3D Channel Uploads</h2>
+            <span class="muted" id="townFeedCount"></span>
+          </div>
+          <div id="townFeed" class="feed-list"></div>
+        </div>
+      </section>
+
+      <!-- PRIVATE SETTINGS & SECURITY TAB -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Workspace &amp; Security</h2>
+            <span class="badge ok" id="pinStatusBadge">Unlocked</span>
+          </div>
+          <p class="help-text">
+            Everything here is encrypted using <strong>Android Keystore AES-256-GCM</strong> strictly for your active profile. Other users never see your secrets or channels.
+          </p>
+          <div class="form-row">
+            <label for="wsTitleInput">Your Studio Display Name</label>
+            <input id="wsTitleInput" type="text" placeholder="My Studio" />
+          </div>
+          <div class="form-row">
+            <label for="wsLayoutSelect">Your Interface Layout</label>
+            <select id="wsLayoutSelect">
+              <option value="dual">Dual Studio (Clips Engine + 3D Story Engine)</option>
+              <option value="youtube">Personal YouTube Channel Focus</option>
+              <option value="clips">Clips Engine Only</option>
+              <option value="town">3D Story Engine Only</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="wsAccentSelect">Your Theme Accent</label>
+            <select id="wsAccentSelect">
+              <option value="violet">Cosmic Violet</option>
+              <option value="cyan">Cyber Cyan</option>
+              <option value="crimson">Crimson Forge</option>
+              <option value="emerald">Emerald Creator</option>
+              <option value="amber">Solar Gold</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="wsPinInput">Passcode Lock (leave blank to keep existing PIN)</label>
+            <input id="wsPinInput" type="password" inputmode="numeric" placeholder="Set new 4+ digit PIN" />
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="secondary-btn" onclick="app.removeMyPin()">Remove PIN</button>
+            <button class="secondary-btn" onclick="app.exportMyConfig()">Export Backup</button>
+            <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Your Private Credentials &amp; Channels</h2>
+            <span class="badge" id="ghAuthBadge">Read-Only</span>
+          </div>
+          <div class="form-row">
+            <label for="ghTokenInput">Your GitHub Personal Access Token (repo + workflow)</label>
+            <input id="ghTokenInput" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="wsOAuthCidInput">Your Google OAuth Client ID (per-user)</label>
+            <input id="wsOAuthCidInput" type="password" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="wsOAuthSecInput">Your Google OAuth Client Secret (per-user)</label>
+            <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="personalCidInput">Personal YouTube Channel ID</label>
+            <input id="personalCidInput" type="text" placeholder="UC…" />
+          </div>
+          <div class="form-row">
+            <label for="peakLabelInput">Clips Channel Label</label>
+            <input id="peakLabelInput" type="text" placeholder="e.g. Clips Channel" />
+          </div>
+          <div class="form-row">
+            <label for="peakRepoInput">Clips GitHub Repo (owner/repo)</label>
+            <input id="peakRepoInput" type="text" placeholder="owner/clips-repo" />
+          </div>
+          <div class="form-row">
+            <label for="peakCidInput">Clips YouTube Channel ID</label>
+            <input id="peakCidInput" type="text" placeholder="UC..." />
+          </div>
+          <div class="form-row">
+            <label for="townLabelInput">3D Stories Channel Label</label>
+            <input id="townLabelInput" type="text" placeholder="e.g. 3D Stories" />
+          </div>
+          <div class="form-row">
+            <label for="townRepoInput">3D Stories GitHub Repo (owner/repo)</label>
+            <input id="townRepoInput" type="text" placeholder="owner/3d-shorts-repo" />
+          </div>
+          <div class="form-row">
+            <label for="townCidInput">3D Stories YouTube Channel ID</label>
+            <input id="townCidInput" type="text" placeholder="UC..." />
+          </div>
+          <div class="btn-row">
+            <button class="primary-btn btn-purple-solid" onclick="app.saveSettings()">Encrypt &amp; Save</button>
+            <button class="secondary-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Exit</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>YouTube OAuth 7-Day Health</h2>
+            <span class="muted">Secret age tracker</span>
+          </div>
+          <div id="oauthHealthBox" class="health-list">
+            <div class="empty-state">Add your GitHub token &amp; repos above to check secret ages.</div>
+          </div>
+          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.2.0 • AES-256-GCM</div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="nav-item active" data-tab="overview" onclick="app.switchTab('overview')">
+        <span class="nav-ico">◈</span>
+        <span class="nav-txt">Overview</span>
+      </button>
+      <button class="nav-item" id="navPeakBtn" data-tab="peakcut" onclick="app.switchTab('peakcut')">
+        <span class="nav-ico">⚡</span>
+        <span class="nav-txt">Clips</span>
+      </button>
+      <button class="nav-item" id="navTownBtn" data-tab="town" onclick="app.switchTab('town')">
+        <span class="nav-ico">🏙</span>
+        <span class="nav-txt">3D Stories</span>
+      </button>
+      <button class="nav-item" data-tab="settings" onclick="app.switchTab('settings')">
+        <span class="nav-ico">⚙</span>
+        <span class="nav-txt">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL FOR PASSCODE / LOGS / STORY SCRIPT / IMPORT-EXPORT -->
+  <div id="modalOverlay" class="modal-overlay hidden" onclick="app.closeModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="modalTitle">Details</div>
+          <div class="modal-sub" id="modalSub"></div>
+        </div>
+        <button class="icon-btn" onclick="app.closeModal()">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

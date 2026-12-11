@@ -1,0 +1,70 @@
+name: Build ClipForge Studio APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android 35 SDK & Build Tools
+        run: |
+          SDKMGR="$(command -v sdkmanager || ls -1 /usr/local/lib/android/sdk/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Generate Release Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "${{ runner.temp }}/clipforge-release.jks" \
+            -alias clipforge \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass clipforge123 -keypass clipforge123 \
+            -dname "CN=ClipForge Studio, OU=Mobile, O=ClipForge, L=Net, S=IN, C=IN"
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/clipforge-release.jks
+          KEYSTORE_PASS: clipforge123
+          KEY_ALIAS: clipforge
+          KEY_PASS: clipforge123
+        run: |
+          gradle assembleRelease --no-daemon --max-workers=2 --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ClipForge-Studio.apk
+          ls -lh ClipForge-Studio.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipForge-Studio-APK
+          path: ClipForge-Studio.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.2.${{ github.run_number }}"
+          gh release create "$TAG" ClipForge-Studio.apk \
+            --title "ClipForge Studio $TAG" \
+            --notes "Hardware-encrypted multi-user creator studio APK with isolated per-user vaults, Google Login (Loopback + PKCE), and cloud workflow controls."

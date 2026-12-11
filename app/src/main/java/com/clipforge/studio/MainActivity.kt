@@ -1,0 +1,810 @@
+package com.clipforge.studio
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.view.View
+import android.view.WindowInsets
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class MainActivity : Activity() {
+
+    private lateinit var webView: WebView
+    private val executor = Executors.newCachedThreadPool()
+
+    @Volatile
+    private var activeOAuthSocket: ServerSocket? = null
+
+    @Volatile
+    private var unlockedUid: String? = null
+
+    companion object {
+        private const val KEY_ALIAS = "clipforge_master_aes_v1"
+        private const val PREF_INDEX = "clipforge_profile_index_v2"
+        private const val PREF_VAULTS = "clipforge_encrypted_vaults_v2"
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.parseColor("#090B10"))
+
+        window.statusBarColor = Color.parseColor("#090B10")
+        window.navigationBarColor = Color.parseColor("#090B10")
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            window.decorView.systemUiVisibility = 0
+        } else {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        }
+
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(
+                    insets.systemWindowInsetLeft,
+                    insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,
+                    insets.systemWindowInsetBottom
+                )
+            }
+            insets
+        }
+
+        webView = WebView(this)
+        webView.setBackgroundColor(Color.parseColor("#090B10"))
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
+
+        val ws = webView.settings
+        ws.javaScriptEnabled = true
+        ws.domStorageEnabled = false
+        @Suppress("DEPRECATION")
+        ws.saveFormData = false
+        ws.loadsImagesAutomatically = true
+        ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        @Suppress("DEPRECATION")
+        ws.allowFileAccessFromFileURLs = true
+        @Suppress("DEPRECATION")
+        ws.allowUniversalAccessFromFileURLs = true
+
+        webView.addJavascriptInterface(ClipForgeBridge(), "ClipForgeBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                if (url.startsWith("file:///android_asset/")) return false
+                openExternalUrl(url)
+                return true
+            }
+        }
+
+        root.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(root)
+        webView.loadUrl("file:///android_asset/www/index.html")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        webView.evaluateJavascript(
+            "(function(){ return window.__handleBackButton ? window.__handleBackButton() : false; })()"
+        ) { result ->
+            if (result != "true") {
+                runOnUiThread {
+                    @Suppress("DEPRECATION")
+                    super.onBackPressed()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        unlockedUid = null
+        closeOAuthSocket()
+        executor.shutdownNow()
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun closeOAuthSocket() {
+        try {
+            activeOAuthSocket?.close()
+        } catch (_: Exception) {
+        }
+        activeOAuthSocket = null
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Cannot open link: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun bringAppToFront() {
+        runOnUiThread {
+            try {
+                val intent = Intent(this, MainActivity::class.java)
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                startActivity(intent)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ---- Android Keystore AES-256-GCM Encryption ----
+    private fun getOrCreateMasterKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore")
+        ks.load(null)
+        val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
+
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        return keyGen.generateKey()
+    }
+
+    private fun encryptString(plaintext: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+        val iv = cipher.iv
+        val cipherBytes = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
+        val combined = ByteArray(1 + iv.size + cipherBytes.size)
+        combined[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, combined, 1, iv.size)
+        System.arraycopy(cipherBytes, 0, combined, 1 + iv.size, cipherBytes.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decryptString(encoded: String): String {
+        val raw = Base64.decode(encoded, Base64.NO_WRAP)
+        val ivLen = raw[0].toInt() and 0xFF
+        val iv = raw.copyOfRange(1, 1 + ivLen)
+        val cipherBytes = raw.copyOfRange(1 + ivLen, raw.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
+        val plain = cipher.doFinal(cipherBytes)
+        return String(plain, StandardCharsets.UTF_8)
+    }
+
+    private fun hashPin(salt: String, pin: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$salt:$pin".toByteArray(StandardCharsets.UTF_8))
+        return Base64.encodeToString(digest, Base64.NO_WRAP)
+    }
+
+    private fun readProfileIndex(): JSONArray {
+        val prefs = getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
+        val raw = prefs.getString("profiles", "[]") ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
+    private fun writeProfileIndex(arr: JSONArray) {
+        getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
+            .edit()
+            .putString("profiles", arr.toString())
+            .apply()
+    }
+
+    inner class ClipForgeBridge {
+
+        @JavascriptInterface
+        fun getAppInfo(): String {
+            return JSONObject()
+                .put("name", "ClipForge Studio")
+                .put("version", "1.2.0")
+                .put("package", packageName)
+                .put("encryption", "AndroidKeyStore-AES256-GCM")
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun listProfiles(): String {
+            val arr = readProfileIndex()
+            val safe = JSONArray()
+            for (i in 0 until arr.length()) {
+                val p = arr.getJSONObject(i)
+                safe.put(
+                    JSONObject()
+                        .put("uid", p.optString("uid"))
+                        .put("name", p.optString("name"))
+                        .put("email", p.optString("email"))
+                        .put("avatarUrl", p.optString("avatarUrl"))
+                        .put("accent", p.optString("accent", "violet"))
+                        .put("layoutMode", p.optString("layoutMode", "dual"))
+                        .put("authType", p.optString("authType", "profile"))
+                        .put("hasPin", p.optBoolean("hasPin", false))
+                )
+            }
+            return safe.toString()
+        }
+
+        @JavascriptInterface
+        fun getLastUid(): String {
+            return getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE).getString("last_uid", "") ?: ""
+        }
+
+        @JavascriptInterface
+        fun saveProfileAndVault(metaJson: String, vaultJson: String, newPin: String): String {
+            return try {
+                val meta = JSONObject(metaJson)
+                val uid = meta.getString("uid")
+                val arr = readProfileIndex()
+                var existingIdx = -1
+                var existingObj: JSONObject? = null
+                for (i in 0 until arr.length()) {
+                    if (arr.getJSONObject(i).optString("uid") == uid) {
+                        existingIdx = i
+                        existingObj = arr.getJSONObject(i)
+                        break
+                    }
+                }
+
+                // Require unlocked session before overwriting an existing PIN-protected profile
+                if (existingObj != null && existingObj.optBoolean("hasPin", false) && unlockedUid != uid) {
+                    return JSONObject().put("ok", false).put("error", "Profile is locked").toString()
+                }
+
+                val entry = existingObj ?: JSONObject()
+                entry.put("uid", uid)
+                entry.put("name", meta.optString("name", "Creator"))
+                entry.put("email", meta.optString("email", ""))
+                entry.put("avatarUrl", meta.optString("avatarUrl", ""))
+                entry.put("accent", meta.optString("accent", "violet"))
+                entry.put("layoutMode", meta.optString("layoutMode", "dual"))
+                entry.put("authType", meta.optString("authType", "profile"))
+
+                if (newPin == "__REMOVE_PIN__") {
+                    entry.put("hasPin", false)
+                    entry.remove("pinSalt")
+                    entry.remove("pinHash")
+                } else if (newPin.isNotEmpty()) {
+                    val saltBytes = ByteArray(16)
+                    SecureRandom().nextBytes(saltBytes)
+                    val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+                    entry.put("hasPin", true)
+                    entry.put("pinSalt", salt)
+                    entry.put("pinHash", hashPin(salt, newPin))
+                } else if (!entry.has("hasPin")) {
+                    entry.put("hasPin", false)
+                }
+
+                if (existingIdx >= 0) arr.put(existingIdx, entry) else arr.put(entry)
+                writeProfileIndex(arr)
+
+                val encVault = encryptString(vaultJson)
+                getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("vault_$uid", encVault)
+                    .apply()
+
+                getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("last_uid", uid)
+                    .apply()
+
+                unlockedUid = uid
+                JSONObject().put("ok", true).put("hasPin", entry.optBoolean("hasPin", false)).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.message ?: "Save failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun unlockVault(uid: String, pin: String): String {
+            return try {
+                val arr = readProfileIndex()
+                var meta: JSONObject? = null
+                for (i in 0 until arr.length()) {
+                    if (arr.getJSONObject(i).optString("uid") == uid) {
+                        meta = arr.getJSONObject(i)
+                        break
+                    }
+                }
+                if (meta == null) {
+                    return JSONObject().put("ok", false).put("error", "Account not found").toString()
+                }
+                if (meta.optBoolean("hasPin", false)) {
+                    val salt = meta.optString("pinSalt", "")
+                    val expected = meta.optString("pinHash", "")
+                    if (pin.isEmpty() || hashPin(salt, pin) != expected) {
+                        return JSONObject().put("ok", false).put("error", "Incorrect passcode").toString()
+                    }
+                }
+
+                val enc = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                    .getString("vault_$uid", "") ?: ""
+                val vault = if (enc.isNotEmpty()) JSONObject(decryptString(enc)) else JSONObject()
+
+                unlockedUid = uid
+                getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("last_uid", uid)
+                    .apply()
+
+                JSONObject()
+                    .put("ok", true)
+                    .put("hasPin", meta.optBoolean("hasPin", false))
+                    .put("vault", vault)
+                    .toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.message ?: "Unlock failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun lockSession() {
+            unlockedUid = null
+        }
+
+        @JavascriptInterface
+        fun deleteProfile(uid: String, pin: String): String {
+            return try {
+                val arr = readProfileIndex()
+                val next = JSONArray()
+                for (i in 0 until arr.length()) {
+                    val p = arr.getJSONObject(i)
+                    if (p.optString("uid") == uid) {
+                        if (p.optBoolean("hasPin", false) && unlockedUid != uid) {
+                            val salt = p.optString("pinSalt", "")
+                            val expected = p.optString("pinHash", "")
+                            if (pin.isEmpty() || hashPin(salt, pin) != expected) {
+                                return JSONObject().put("ok", false).put("error", "Passcode required to delete").toString()
+                            }
+                        }
+                    } else {
+                        next.put(p)
+                    }
+                }
+                writeProfileIndex(next)
+                getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("vault_$uid")
+                    .apply()
+                if (unlockedUid == uid) unlockedUid = null
+                JSONObject().put("ok", true).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.message ?: "Delete failed").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            runOnUiThread { openExternalUrl(url) }
+        }
+
+        @JavascriptInterface
+        fun copyText(label: String, text: String) {
+            runOnUiThread {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText(label, text))
+                Toast.makeText(this@MainActivity, "$label copied", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun showToast(msg: String) {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun cancelGoogleLogin() {
+            closeOAuthSocket()
+        }
+
+        @JavascriptInterface
+        fun startGoogleLogin(clientId: String, clientSecret: String, port: Int) {
+            executor.execute {
+                closeOAuthSocket()
+                val usePort = if (port in 1024..65535) port else 8765
+                val redirectUri = "http://127.0.0.1:$usePort/oauth/youtube/callback"
+                val stateBytes = ByteArray(18)
+                SecureRandom().nextBytes(stateBytes)
+                val expectedState = Base64.encodeToString(stateBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+                val verifierBytes = ByteArray(32)
+                SecureRandom().nextBytes(verifierBytes)
+                val codeVerifier = Base64.encodeToString(verifierBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(StandardCharsets.US_ASCII))
+                val codeChallenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+                val scopes = listOf(
+                    "openid",
+                    "email",
+                    "profile",
+                    "https://www.googleapis.com/auth/youtube.readonly",
+                    "https://www.googleapis.com/auth/youtube.upload",
+                    "https://www.googleapis.com/auth/youtube.force-ssl"
+                ).joinToString(" ")
+
+                val authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" + listOf(
+                    "client_id" to clientId.trim(),
+                    "redirect_uri" to redirectUri,
+                    "response_type" to "code",
+                    "scope" to scopes,
+                    "access_type" to "offline",
+                    "prompt" to "consent select_account",
+                    "code_challenge" to codeChallenge,
+                    "code_challenge_method" to "S256",
+                    "state" to expectedState
+                ).joinToString("&") { (k, v) ->
+                    "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+                }
+
+                try {
+                    val server = ServerSocket(usePort, 4, InetAddress.getByName("127.0.0.1"))
+                    server.soTimeout = 180_000
+                    activeOAuthSocket = server
+
+                    runOnUiThread { openExternalUrl(authUrl) }
+
+                    var handled = false
+                    while (!handled && !server.isClosed) {
+                        val sock = server.accept()
+                        try {
+                            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+                            val reqLine = reader.readLine() ?: ""
+                            while (true) {
+                                val line = reader.readLine()
+                                if (line.isNullOrEmpty()) break
+                            }
+
+                            val pathAndQuery = reqLine.split(" ").getOrNull(1) ?: "/"
+                            val qIdx = pathAndQuery.indexOf('?')
+                            val path = if (qIdx >= 0) pathAndQuery.substring(0, qIdx) else pathAndQuery
+                            val queryStr = if (qIdx >= 0) pathAndQuery.substring(qIdx + 1) else ""
+
+                            if (path == "/favicon.ico") {
+                                sendHttpHtml(sock, 404, "Not Found", "")
+                                continue
+                            }
+
+                            val params = parseQueryParams(queryStr)
+                            val err = params["error"]
+                            if (!err.isNullOrEmpty()) {
+                                handled = true
+                                sendHttpHtml(sock, 400, "Google Login Cancelled", "Error: ${escapeHtml(err)}. Return to ClipForge Studio.")
+                                emitOAuthResult(JSONObject().put("ok", false).put("error", err))
+                                break
+                            }
+
+                            val code = params["code"] ?: ""
+                            val state = params["state"] ?: ""
+                            if (code.isEmpty() || state != expectedState) {
+                                sendHttpHtml(sock, 400, "Invalid OAuth State", "Please try signing in again from ClipForge Studio.")
+                                continue
+                            }
+
+                            handled = true
+                            val result = exchangeGoogleCode(
+                                clientId.trim(),
+                                clientSecret.trim(),
+                                redirectUri,
+                                code,
+                                codeVerifier
+                            )
+                            if (result.optBoolean("ok", false)) {
+                                val uName = result.optJSONObject("user")?.optString("name", "Creator") ?: "Creator"
+                                sendHttpHtml(
+                                    sock,
+                                    200,
+                                    "Signed in as ${escapeHtml(uName)}",
+                                    "Encrypted session created. Returning to <b>ClipForge Studio</b>."
+                                )
+                            } else {
+                                val msg = result.optString("error", "Token exchange failed")
+                                sendHttpHtml(sock, 500, "Google Login Failed", escapeHtml(msg))
+                            }
+                            emitOAuthResult(result)
+                            bringAppToFront()
+                        } finally {
+                            try { sock.close() } catch (_: Exception) {}
+                        }
+                    }
+                } catch (e: Exception) {
+                    emitOAuthResult(JSONObject().put("ok", false).put("error", e.message ?: "OAuth listener closed"))
+                } finally {
+                    closeOAuthSocket()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun httpRequest(
+            reqId: String,
+            urlStr: String,
+            method: String,
+            headersJson: String,
+            bodyStr: String
+        ) {
+            executor.execute {
+                val result = JSONObject()
+                try {
+                    val headers = if (headersJson.isNotBlank()) JSONObject(headersJson) else JSONObject()
+                    val (status, respBody) = executeHttpWithRedirects(urlStr, method, headers, bodyStr, 0)
+                    result.put("ok", status in 200..299)
+                    result.put("status", status)
+                    result.put("body", respBody)
+                } catch (e: Exception) {
+                    result.put("ok", false)
+                    result.put("status", 0)
+                    result.put("error", e.message ?: e.javaClass.simpleName)
+                    result.put("body", "")
+                }
+
+                val jsPayload = JSONObject.quote(result.toString())
+                val jsId = JSONObject.quote(reqId)
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.__nativeHttpCallback && window.__nativeHttpCallback($jsId, JSON.parse($jsPayload));",
+                        null
+                    )
+                }
+            }
+        }
+
+        private fun emitOAuthResult(payload: JSONObject) {
+            val quoted = JSONObject.quote(payload.toString())
+            runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.__onGoogleOAuthComplete && window.__onGoogleOAuthComplete(JSON.parse($quoted));",
+                    null
+                )
+            }
+        }
+
+        private fun exchangeGoogleCode(
+            clientId: String,
+            clientSecret: String,
+            redirectUri: String,
+            code: String,
+            codeVerifier: String
+        ): JSONObject {
+            val formPairs = mutableListOf(
+                "code" to code,
+                "client_id" to clientId,
+                "redirect_uri" to redirectUri,
+                "grant_type" to "authorization_code",
+                "code_verifier" to codeVerifier
+            )
+            if (clientSecret.isNotEmpty()) {
+                formPairs.add("client_secret" to clientSecret)
+            }
+            val formBody = formPairs.joinToString("&") { (k, v) ->
+                "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+            }
+            val headers = JSONObject().put("Content-Type", "application/x-www-form-urlencoded")
+            val (tokCode, tokBody) = executeHttpWithRedirects(
+                "https://oauth2.googleapis.com/token",
+                "POST",
+                headers,
+                formBody,
+                0
+            )
+            val tokJson = try { JSONObject(tokBody) } catch (_: Exception) { JSONObject() }
+            if (tokCode !in 200..299 || !tokJson.has("access_token")) {
+                val err = tokJson.optString("error_description", tokJson.optString("error", "HTTP $tokCode"))
+                return JSONObject().put("ok", false).put("error", err)
+            }
+
+            val accessToken = tokJson.getString("access_token")
+            val refreshToken = tokJson.optString("refresh_token", "")
+            val expiresIn = tokJson.optLong("expires_in", 3600L)
+
+            val authHeaders = JSONObject().put("Authorization", "Bearer $accessToken")
+            val (uCode, uBody) = executeHttpWithRedirects(
+                "https://www.googleapis.com/oauth2/v2/userinfo",
+                "GET",
+                authHeaders,
+                "",
+                0
+            )
+            val userObj = if (uCode in 200..299) {
+                try { JSONObject(uBody) } catch (_: Exception) { JSONObject() }
+            } else {
+                JSONObject()
+            }
+
+            val channelsArr = JSONArray()
+            val (chCode, chBody) = executeHttpWithRedirects(
+                "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",
+                "GET",
+                authHeaders,
+                "",
+                0
+            )
+            if (chCode in 200..299) {
+                val items = try { JSONObject(chBody).optJSONArray("items") } catch (_: Exception) { null }
+                if (items != null) {
+                    for (i in 0 until items.length()) {
+                        val it = items.getJSONObject(i)
+                        val snip = it.optJSONObject("snippet") ?: JSONObject()
+                        val stats = it.optJSONObject("statistics") ?: JSONObject()
+                        channelsArr.put(
+                            JSONObject()
+                                .put("id", it.optString("id", ""))
+                                .put("title", snip.optString("title", "YouTube Channel"))
+                                .put("customUrl", snip.optString("customUrl", ""))
+                                .put("thumb", snip.optJSONObject("thumbnails")?.optJSONObject("default")?.optString("url", "") ?: "")
+                                .put("subs", stats.optString("subscriberCount", "0"))
+                                .put("views", stats.optString("viewCount", "0"))
+                                .put("videos", stats.optString("videoCount", "0"))
+                        )
+                    }
+                }
+            }
+
+            return JSONObject()
+                .put("ok", true)
+                .put("accessToken", accessToken)
+                .put("refreshToken", refreshToken)
+                .put("expiresIn", expiresIn)
+                .put("user", userObj)
+                .put("channels", channelsArr)
+        }
+
+        private fun parseQueryParams(query: String): Map<String, String> {
+            val map = mutableMapOf<String, String>()
+            if (query.isBlank()) return map
+            for (pair in query.split("&")) {
+                val idx = pair.indexOf('=')
+                if (idx > 0) {
+                    val k = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
+                    val v = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+                    map[k] = v
+                }
+            }
+            return map
+        }
+
+        private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String) {
+            val html = """<!doctype html><html><body style="background:#090B10;color:#F2F5FA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #232A3E;border-radius:16px"><h2>$title</h2><p style="color:#94A3B8">$msg</p></body></html>"""
+            val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
+            val statusTxt = if (status == 200) "OK" else "Error"
+            val resp = "HTTP/1.1 $status $statusTxt\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bodyBytes.size}\r\nConnection: close\r\n\r\n"
+            val os = sock.getOutputStream()
+            os.write(resp.toByteArray(StandardCharsets.UTF_8))
+            os.write(bodyBytes)
+            os.flush()
+        }
+
+        private fun escapeHtml(s: String): String {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        }
+
+        private fun executeHttpWithRedirects(
+            urlStr: String,
+            method: String,
+            headers: JSONObject,
+            bodyStr: String,
+            depth: Int
+        ): Pair<Int, String> {
+            if (depth > 5) throw RuntimeException("Too many redirects")
+            val url = URL(urlStr)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = method.uppercase()
+                connectTimeout = 15000
+                readTimeout = 25000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.2")
+                val keys = headers.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    setRequestProperty(k, headers.optString(k, ""))
+                }
+            }
+
+            if (bodyStr.isNotEmpty() && method.uppercase() in listOf("POST", "PUT", "PATCH")) {
+                conn.doOutput = true
+                conn.outputStream.use { os ->
+                    os.write(bodyStr.toByteArray(StandardCharsets.UTF_8))
+                }
+            }
+
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (!loc.isNullOrBlank()) {
+                    val nextUrl = URL(url, loc)
+                    val nextHeaders = JSONObject(headers.toString())
+                    if (!nextUrl.host.equals(url.host, ignoreCase = true)) {
+                        nextHeaders.remove("Authorization")
+                    }
+                    return executeHttpWithRedirects(nextUrl.toString(), "GET", nextHeaders, "", depth + 1)
+                }
+            }
+
+            val stream: InputStream? = if (code >= 400) conn.errorStream else conn.inputStream
+            val text = if (stream != null) readStreamTail(stream, 350_000) else ""
+            conn.disconnect()
+            return Pair(code, text)
+        }
+
+        private fun readStreamTail(stream: InputStream, maxBytes: Int): String {
+            val buf = ByteArray(8192)
+            val out = ByteArrayOutputStream()
+            stream.use {
+                while (true) {
+                    val n = it.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes * 2) {
+                        val raw = out.toByteArray()
+                        out.reset()
+                        out.write(raw, raw.size - maxBytes, maxBytes)
+                    }
+                }
+            }
+            val finalBytes = out.toByteArray()
+            return if (finalBytes.size > maxBytes) {
+                String(finalBytes, finalBytes.size - maxBytes, maxBytes, StandardCharsets.UTF_8)
+            } else {
+                String(finalBytes, StandardCharsets.UTF_8)
+            }
+        }
+    }
+}
