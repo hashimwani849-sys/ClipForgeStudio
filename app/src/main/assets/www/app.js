@@ -848,6 +848,101 @@
       toast(state.shieldPreferred ? 'Screen Shield enabled' : 'Screen Shield disabled for Settings');
     },
 
+    openFeedbackModal() {
+      const m = state.activeMeta;
+      const ver = document.getElementById('appVersionBadge')?.textContent || 'v1.6.0';
+      const body = `
+        <div class="form-row">
+          <label for="fbTypeSelect">Feedback Type</label>
+          <select id="fbTypeSelect">
+            <option value="bug">🐞 Bug Report</option>
+            <option value="enhancement">✨ Feature / Update Request</option>
+            <option value="question">💬 General Question / Feedback</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="fbTitleInput">Short Summary</label>
+          <input id="fbTitleInput" type="text" placeholder="e.g. Support dark blue theme or OAuth bug" />
+        </div>
+        <div class="form-row">
+          <label for="fbBodyInput">Details / Steps to Reproduce</label>
+          <textarea id="fbBodyInput" rows="4" placeholder="Describe what happened or what update you want…"></textarea>
+        </div>
+        <div class="form-row" style="margin-bottom:0">
+          <label style="justify-content:flex-start;gap:8px;cursor:pointer">
+            <input id="fbDiagChk" type="checkbox" checked style="width:auto;margin:0" />
+            <span>Attach safe app diagnostics (version, layout mode — zero secrets/tokens)</span>
+          </label>
+        </div>`;
+      const foot = `
+        <button class="secondary-btn" onclick="app.submitFeedbackForm()">GitHub Form ↗</button>
+        <button class="primary-btn btn-purple-solid" id="fbSendApiBtn" onclick="app.submitFeedbackApi()">Send In-App</button>`;
+      openModal('Feedback & Bug Report', `Send directly to ClipForge Studio (${ver})`, body, foot, false);
+      if (!m) {
+        const apiBtn = document.getElementById('fbSendApiBtn');
+        if (apiBtn) apiBtn.title = 'Uses GitHub Token if signed in; otherwise opens GitHub Form';
+      }
+    },
+
+    _buildFeedbackPayload() {
+      const type = document.getElementById('fbTypeSelect')?.value || 'bug';
+      const title = (document.getElementById('fbTitleInput')?.value || '').trim();
+      const details = (document.getElementById('fbBodyInput')?.value || '').trim();
+      const includeDiag = Boolean(document.getElementById('fbDiagChk')?.checked);
+      const labelMap = { bug: 'Bug', enhancement: 'Feature Request', question: 'Feedback' };
+      const ver = document.getElementById('appVersionBadge')?.textContent || 'v1.6.0';
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      const diag = includeDiag
+        ? `\n\n---\n**App Diagnostics (zero secrets included)**\n- App Version: ${ver}\n- Layout Mode: ${m?.layoutMode || 'signed-out'}\n- Native Bridge: ${hasBridge() ? 'android-apk' : 'web'}\n- GitHub PAT Configured: ${Boolean(v?.ghToken)}`
+        : '';
+      return {
+        type,
+        title: title || `[${labelMap[type] || 'Feedback'}] ClipForge Studio feedback`,
+        body: `${details || '(No extra details entered)'}${diag}`,
+      };
+    },
+
+    submitFeedbackForm() {
+      const { type, title, body } = window.app._buildFeedbackPayload();
+      const url = `https://github.com/hashimwani849-sys/ClipForgeStudio/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=${encodeURIComponent(type)}`;
+      window.app.openExternal(url);
+      toast('Opening GitHub feedback form…');
+    },
+
+    async submitFeedbackApi() {
+      const { type, title, body } = window.app._buildFeedbackPayload();
+      const v = state.activeVault;
+      if (!v?.ghToken) {
+        window.app.submitFeedbackForm();
+        return;
+      }
+      const btn = document.getElementById('fbSendApiBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+      try {
+        const res = await nativeFetch('https://api.github.com/repos/hashimwani849-sys/ClipForgeStudio/issues', {
+          method: 'POST',
+          headers: ghHeaders(v, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ title, body, labels: [type] }),
+        });
+        if (!res.ok) {
+          toast(`In-app send failed (${res.status}) — opening GitHub form`);
+          window.app.submitFeedbackForm();
+          return;
+        }
+        const created = JSON.parse(res.body || '{}');
+        window.app.closeModal();
+        toast('Feedback sent! Thank you.');
+        if (created.html_url) {
+          showBanner(`Feedback #${created.number || ''} submitted: ${created.html_url}`, true);
+        }
+      } catch {
+        window.app.submitFeedbackForm();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send In-App'; }
+      }
+    },
+
     finishLockedGoogleSync(uid) {
       const pin = document.getElementById('pinCheckInput')?.value || '';
       const res = bridgeUnlockVault(uid, pin);
@@ -1330,6 +1425,8 @@
     try {
       const info = JSON.parse(window.ClipForgeBridge.getAppInfo());
       document.getElementById('appVersionLabel').textContent = `v${info.version} • ${info.encryption}`;
+      const badge = document.getElementById('appVersionBadge');
+      if (badge) badge.textContent = `v${info.version}`;
     } catch {}
   }
 
