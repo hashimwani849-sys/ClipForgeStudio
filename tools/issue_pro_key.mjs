@@ -3,10 +3,12 @@
  * Offline Pro License Key Issuer for ClipForge Studio.
  * Uses the owner's local-only ECDSA P-256 private key (.owner-pro-signing-key.local.pem).
  */
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const keyPath = path.resolve(__dirname, '..', '.owner-pro-signing-key.local.pem');
 if (!fs.existsSync(keyPath)) {
   console.error('Private key missing:', keyPath);
