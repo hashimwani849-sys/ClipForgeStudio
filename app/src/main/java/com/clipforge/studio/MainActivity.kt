@@ -18,10 +18,13 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import com.goterl.lazysodium.LazySodiumAndroid
 import com.goterl.lazysodium.SodiumAndroid
@@ -52,11 +55,8 @@ import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : Activity() {
 
-    private lateinit var webView: WebView
+    private var webView: WebView? = null
     private val executor = Executors.newCachedThreadPool()
-    private val lazySodium: LazySodiumAndroid by lazy {
-        LazySodiumAndroid(SodiumAndroid(), StandardCharsets.UTF_8)
-    }
 
     @Volatile
     private var activeOAuthSocket: ServerSocket? = null
@@ -82,81 +82,134 @@ class MainActivity : Activity() {
         private const val PREF_VAULTS = "clipforge_encrypted_vaults_v2"
         private const val AUTO_LOCK_MS = 180_000L
         private const val PBKDF2_ITERATIONS = 100_000
+        private const val APP_HOST = "clipforge.local"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = FrameLayout(this)
-        root.setBackgroundColor(Color.parseColor("#07090E"))
+        try {
+            val root = FrameLayout(this)
+            root.setBackgroundColor(Color.parseColor("#07090E"))
 
-        window.statusBarColor = Color.parseColor("#07090E")
-        window.navigationBarColor = Color.parseColor("#07090E")
-        @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            window.decorView.systemUiVisibility = 0
-        } else {
-            window.insetsController?.setSystemBarsAppearance(
-                0,
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            )
-        }
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                        v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        v.setPadding(
+                            insets.systemWindowInsetLeft,
+                            insets.systemWindowInsetTop,
+                            insets.systemWindowInsetRight,
+                            insets.systemWindowInsetBottom
+                        )
+                    }
+                } catch (_: Throwable) {}
+                insets
+            }
 
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-                v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
-            } else {
-                @Suppress("DEPRECATION")
-                v.setPadding(
-                    insets.systemWindowInsetLeft,
-                    insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight,
-                    insets.systemWindowInsetBottom
+            val wv = WebView(this)
+            webView = wv
+            wv.setBackgroundColor(Color.parseColor("#07090E"))
+            wv.overScrollMode = View.OVER_SCROLL_NEVER
+
+            val ws = wv.settings
+            ws.javaScriptEnabled = true
+            ws.domStorageEnabled = false
+            ws.allowFileAccess = false
+            ws.setGeolocationEnabled(false)
+            @Suppress("DEPRECATION")
+            ws.saveFormData = false
+            ws.loadsImagesAutomatically = true
+            ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            @Suppress("DEPRECATION")
+            ws.allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            ws.allowUniversalAccessFromFileURLs = false
+
+            wv.addJavascriptInterface(ClipForgeBridge(), "ClipForgeBridge")
+            wv.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val uri = request?.url ?: return null
+                    if (uri.scheme == "https" && uri.host == APP_HOST) {
+                        val path = (uri.path ?: "/www/index.html").trimStart('/')
+                        val assetPath = if (path.startsWith("www/")) path else "www/$path"
+                        return try {
+                            val stream = assets.open(assetPath)
+                            val mime = when {
+                                assetPath.endsWith(".html") -> "text/html"
+                                assetPath.endsWith(".css") -> "text/css"
+                                assetPath.endsWith(".js") -> "application/javascript"
+                                assetPath.endsWith(".svg") -> "image/svg+xml"
+                                assetPath.endsWith(".png") -> "image/png"
+                                else -> "application/octet-stream"
+                            }
+                            WebResourceResponse(mime, "UTF-8", stream)
+                        } catch (_: Throwable) {
+                            WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                        }
+                    }
+                    return null
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    if (url.startsWith("https://$APP_HOST/")) return false
+                    openExternalUrl(url)
+                    return true
+                }
+            }
+
+            root.addView(
+                wv,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
                 )
-            }
-            insets
-        }
-
-        webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#07090E"))
-        webView.overScrollMode = View.OVER_SCROLL_NEVER
-
-        val ws = webView.settings
-        ws.javaScriptEnabled = true
-        ws.domStorageEnabled = false
-        ws.allowFileAccess = false
-        ws.setGeolocationEnabled(false)
-        @Suppress("DEPRECATION")
-        ws.saveFormData = false
-        ws.loadsImagesAutomatically = true
-        ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        @Suppress("DEPRECATION")
-        ws.allowFileAccessFromFileURLs = false
-        @Suppress("DEPRECATION")
-        ws.allowUniversalAccessFromFileURLs = false
-
-        webView.addJavascriptInterface(ClipForgeBridge(), "ClipForgeBridge")
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (url.startsWith("file:///android_asset/")) return false
-                openExternalUrl(url)
-                return true
-            }
-        }
-
-        root.addView(
-            webView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
             )
-        )
-        setContentView(root)
-        webView.loadUrl("file:///android_asset/www/index.html")
+            setContentView(root)
+
+            root.post {
+                try {
+                    window.statusBarColor = Color.parseColor("#07090E")
+                    window.navigationBarColor = Color.parseColor("#07090E")
+                    @Suppress("DEPRECATION")
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                        window.decorView.systemUiVisibility = 0
+                    } else {
+                        window.insetsController?.setSystemBarsAppearance(
+                            0,
+                            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                        )
+                    }
+                } catch (_: Throwable) {}
+            }
+
+            wv.loadUrl("https://$APP_HOST/www/index.html")
+        } catch (t: Throwable) {
+            showCrashFallback(t)
+        }
+    }
+
+    private fun showCrashFallback(t: Throwable) {
+        try {
+            val scroll = ScrollView(this)
+            scroll.setBackgroundColor(Color.parseColor("#07090E"))
+            val tv = TextView(this)
+            tv.setTextColor(Color.parseColor("#FDA4AF"))
+            tv.setPadding(36, 64, 36, 64)
+            tv.textSize = 13f
+            tv.text = "ClipForge Studio Startup Error:\n\n${t.javaClass.name}: ${t.message}\n\n${t.stackTraceToString().take(3000)}"
+            scroll.addView(tv)
+            setContentView(scroll)
+        } catch (_: Throwable) {}
     }
 
     override fun onPause() {
@@ -174,14 +227,20 @@ class MainActivity : Activity() {
             if (System.currentTimeMillis() - pausedAt > AUTO_LOCK_MS) {
                 unlockedUid = null
                 unlockedHasPin = false
-                webView.evaluateJavascript("window.__onSessionAutoLocked && window.__onSessionAutoLocked();", null)
+                webView?.evaluateJavascript("window.__onSessionAutoLocked && window.__onSessionAutoLocked();", null)
             }
         }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        webView.evaluateJavascript(
+        val wv = webView
+        if (wv == null) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+            return
+        }
+        wv.evaluateJavascript(
             "(function(){ return window.__handleBackButton ? window.__handleBackButton() : false; })()"
         ) { result ->
             if (result != "true") {
@@ -198,7 +257,8 @@ class MainActivity : Activity() {
         unlockedHasPin = false
         closeOAuthSocket()
         executor.shutdownNow()
-        webView.destroy()
+        webView?.destroy()
+        webView = null
         super.onDestroy()
     }
 
@@ -313,7 +373,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "1.3.0")
+                .put("version", "1.3.7")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -322,11 +382,13 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setPrivacyShield(enabled: Boolean) {
             runOnUiThread {
-                if (enabled) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
+                try {
+                    if (enabled) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                } catch (_: Throwable) {}
             }
         }
 
@@ -483,7 +545,7 @@ class MainActivity : Activity() {
             unlockedHasPin = false
             backgroundedAtMs = 0L
             runOnUiThread {
-                webView.clearFormData()
+                webView?.clearFormData()
             }
         }
 
@@ -517,12 +579,12 @@ class MainActivity : Activity() {
             }
         }
 
-        // ---- Encrypt & Push GitHub Actions Secret using audited Libsodium crypto_box_seal ----
         @JavascriptInterface
         fun syncGitHubSecrets(reqId: String, repo: String, ghToken: String, secretsJson: String) {
             executor.execute {
                 val results = JSONObject()
                 try {
+                    val lazySodium = LazySodiumAndroid(SodiumAndroid(), StandardCharsets.UTF_8)
                     val authHeaders = JSONObject()
                         .put("Accept", "application/vnd.github+json")
                         .put("Authorization", "Bearer ${ghToken.trim()}")
@@ -583,7 +645,7 @@ class MainActivity : Activity() {
                     results.put("ok", failed.length() == 0)
                     results.put("synced", synced)
                     results.put("failed", failed)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     results.put("ok", false)
                     results.put("error", e.message ?: "Secret sync failed")
                 }
@@ -591,7 +653,7 @@ class MainActivity : Activity() {
                 val jsPayload = JSONObject.quote(results.toString())
                 val jsId = JSONObject.quote(reqId)
                 runOnUiThread {
-                    webView.evaluateJavascript(
+                    webView?.evaluateJavascript(
                         "window.__nativeHttpCallback && window.__nativeHttpCallback($jsId, JSON.parse($jsPayload));",
                         null
                     )
@@ -768,7 +830,7 @@ class MainActivity : Activity() {
                 val jsPayload = JSONObject.quote(result.toString())
                 val jsId = JSONObject.quote(reqId)
                 runOnUiThread {
-                    webView.evaluateJavascript(
+                    webView?.evaluateJavascript(
                         "window.__nativeHttpCallback && window.__nativeHttpCallback($jsId, JSON.parse($jsPayload));",
                         null
                     )
@@ -779,7 +841,7 @@ class MainActivity : Activity() {
         private fun emitOAuthResult(payload: JSONObject) {
             val quoted = JSONObject.quote(payload.toString())
             runOnUiThread {
-                webView.evaluateJavascript(
+                webView?.evaluateJavascript(
                     "window.__onGoogleOAuthComplete && window.__onGoogleOAuthComplete(JSON.parse($quoted));",
                     null
                 )
@@ -919,7 +981,7 @@ class MainActivity : Activity() {
                 connectTimeout = 15000
                 readTimeout = 25000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.3")
+                setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.3.7")
                 val keys = headers.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
