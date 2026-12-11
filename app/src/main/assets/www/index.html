@@ -134,10 +134,9 @@
           <button class="primary-btn btn-purple-solid" id="createProfileBtn" onclick="app.createCustomProfile()">Create Private Workspace</button>
           <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
         </div>
-        <div style="margin-top:10px;text-align:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px">
-          <button class="mini-btn" onclick="app.openFeedbackModal()">💬 Feedback / Bug</button>
-          <button class="mini-btn" onclick="app.openSupportModal()">☕ Support (Optional)</button>
-          <button class="mini-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
+        <div style="margin-top:10px;text-align:center">
+          <button class="mini-btn" onclick="app.openFeedbackModal()">💬 Report Bug / Request Update</button>
+          <button class="mini-btn" style="margin-left:6px" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
         </div>
       </div>
     </div>
@@ -171,7 +170,6 @@
           <span class="avatar-circle" id="topAvatar">C</span>
           <span class="user-chip-name" id="topUserName">Account</span>
         </button>
-        <button class="icon-btn" id="supportTopBtn" title="Support Developer (Optional)" onclick="app.openSupportModal()">☕</button>
         <button class="icon-btn" id="feedbackTopBtn" title="Feedback / Report Bug" onclick="app.openFeedbackModal()">💬</button>
         <button class="icon-btn" id="lockBtn" title="Lock & Switch" onclick="app.lockAndSwitchAccount()">🔒</button>
         <button class="icon-btn" id="refreshAllBtn" title="Refresh">↻</button>
@@ -571,21 +569,17 @@
 
         <div class="card">
           <div class="card-title-row">
-            <h2>Feedback, Support &amp; Updates</h2>
-            <span class="badge ok" id="appVersionBadge">v1.7.0</span>
+            <h2>Feedback, Bugs &amp; App Updates</h2>
+            <span class="badge ok" id="appVersionBadge">v1.8.0</span>
           </div>
           <p class="help-text">
-            ClipForge Studio is 100% free &amp; ad-free. Report bugs, request features, check updates, or optionally support development.
+            Found a bug or want a new feature? Send feedback directly to the developer or check GitHub Releases for the latest APK.
           </p>
           <div class="btn-row">
-            <button class="primary-btn btn-purple-solid" onclick="app.openFeedbackModal()">💬 Feedback / Bug</button>
-            <button class="secondary-btn" id="supportSettingsBtn" onclick="app.openSupportModal()">☕ Support (Optional)</button>
-          </div>
-          <div class="btn-row" style="margin-top:8px">
+            <button class="primary-btn btn-purple-solid" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
             <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
-            <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/blob/main/PRIVACY_POLICY.md')">Privacy Policy ↗</button>
           </div>
-          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.7.0 • AES-256 + PBKDF2 + Libsodium</div>
+          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.8.0 • AES-256 + PBKDF2 + Libsodium</div>
         </div>
       </section>
     </main>

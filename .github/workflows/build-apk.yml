@@ -45,31 +45,28 @@ jobs:
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/clipforge-release.jks"
           ls -lh "${{ runner.temp }}/clipforge-release.jks"
 
-      - name: Build Signed Release APK & AAB
+      - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/clipforge-release.jks
           KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon --max-workers=2 --stacktrace
+          gradle assembleRelease --no-daemon --max-workers=2 --stacktrace
           cp app/build/outputs/apk/release/app-release.apk ClipForge-Studio.apk
-          cp app/build/outputs/bundle/release/app-release.aab ClipForge-Studio.aab
-          ls -lh ClipForge-Studio.apk ClipForge-Studio.aab
+          ls -lh ClipForge-Studio.apk
 
-      - name: Upload APK & AAB Artifacts
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ClipForge-Studio-Build
-          path: |
-            ClipForge-Studio.apk
-            ClipForge-Studio.aab
+          name: ClipForge-Studio-APK
+          path: ClipForge-Studio.apk
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.7.${{ github.run_number }}"
-          gh release create "$TAG" ClipForge-Studio.apk ClipForge-Studio.aab \
+          TAG="v1.8.${{ github.run_number }}"
+          gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio — 100% Free & Unlocked Multi-User Creator Studio (Permanent Release Keystore + APK & AAB for Indus Appstore + Optional Support Modal + In-App Feedback + AES-256-GCM Vault)."
+            --notes "ClipForge Studio — 100% Free & Unlocked Multi-User Creator Studio (AndroidKeyStore AES-256-GCM + PBKDF2 PIN Lock + Google Sign-In + Libsodium Secret Sync + In-App Feedback & Bug Reporter)."
