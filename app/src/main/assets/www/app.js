@@ -38,42 +38,6 @@
       .catch((e) => ({ ok: false, status: 0, error: e.message, body: '' }));
   }
 
-  function nativeActivatePro(licenseKey) {
-    if (!hasBridge() || !window.ClipForgeBridge.activateProLicense) {
-      return Promise.resolve({ ok: false, error: 'License activation runs inside the Android APK.' });
-    }
-    const id = 'p_' + (reqSeq++);
-    return new Promise((resolve) => {
-      pendingHttp.set(id, resolve);
-      window.ClipForgeBridge.activateProLicense(id, licenseKey);
-    });
-  }
-
-  function refreshBillingState() {
-    let info = { isPro: false, plan: 'free', priceDisplay: '₹299 / $4.99 Lifetime', hasCheckoutUrl: false, checkoutUrl: '' };
-    if (hasBridge() && window.ClipForgeBridge.getBillingInfo) {
-      try { info = JSON.parse(window.ClipForgeBridge.getBillingInfo()); } catch {}
-    }
-    state.billing = info;
-
-    const authBtn = document.getElementById('authProBtn');
-    const topBtn = document.getElementById('topProBtn');
-    const upgCard = document.getElementById('upgradeBannerCard');
-    const priceTag = document.getElementById('proPriceTag');
-
-    if (authBtn) {
-      authBtn.textContent = info.isPro ? '★ ClipForge Pro Active' : `★ Free Plan • Upgrade (${info.priceDisplay})`;
-      authBtn.className = info.isPro ? 'pro-pill active' : 'pro-pill';
-    }
-    if (topBtn) {
-      topBtn.textContent = info.isPro ? 'PRO' : 'FREE';
-      topBtn.className = info.isPro ? 'pro-pill active' : 'pro-pill';
-    }
-    if (upgCard) upgCard.classList.toggle('hidden', Boolean(info.isPro));
-    if (priceTag) priceTag.textContent = info.priceDisplay || '₹299 / $4.99 Lifetime';
-    return info;
-  }
-
   function nativeSyncSecrets(repo, ghToken, secretsMap) {
     if (!hasBridge() || !window.ClipForgeBridge.syncGitHubSecrets) {
       return Promise.resolve({ ok: false, error: 'Libsodium sync runs inside the Android APK.' });
@@ -112,6 +76,24 @@
 
   function fmtNum(n) {
     return (Number(n) || 0).toLocaleString('en-US');
+  }
+
+  function sanitizeJsonPaste(raw) {
+    return String(raw || '')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+  }
+
+  function ghErrMsg(res) {
+    try {
+      const j = JSON.parse(res.body || '{}');
+      if (j.message) return `${j.message} (HTTP ${res.status})`;
+    } catch {}
+    return res.error ? `${res.error} (HTTP ${res.status})` : `HTTP ${res.status}`;
   }
 
   function parseRssXml(xmlText, channelTag) {
@@ -206,11 +188,11 @@
   }
 
   const state = {
-    billing: { isPro: false, plan: 'free', priceDisplay: '₹299 / $4.99 Lifetime', hasCheckoutUrl: false, checkoutUrl: '' },
     profiles: [],
     activeMeta: null,
     activeVault: null,
     pendingOAuth: null,
+    shieldPreferred: true,
     activeTab: 'overview',
     peakFeed: [],
     townFeed: [],
@@ -360,6 +342,7 @@
       navPeak.classList.add('hidden');
       navTown.classList.add('hidden');
       document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(2, 1fr)';
+      if (state.activeTab === 'peakcut' || state.activeTab === 'town') app.switchTab('overview');
     } else if (lm === 'clips') {
       kpiGrid.classList.add('single');
       cardPeak.classList.remove('hidden');
@@ -370,6 +353,7 @@
       navPeak.classList.remove('hidden');
       navTown.classList.add('hidden');
       document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(3, 1fr)';
+      if (state.activeTab === 'town') app.switchTab('overview');
     } else if (lm === 'town') {
       kpiGrid.classList.add('single');
       cardPeak.classList.add('hidden');
@@ -380,6 +364,7 @@
       navPeak.classList.add('hidden');
       navTown.classList.remove('hidden');
       document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(3, 1fr)';
+      if (state.activeTab === 'peakcut') app.switchTab('overview');
     } else {
       kpiGrid.classList.remove('single');
       cardPeak.classList.remove('hidden');
@@ -430,6 +415,19 @@
     const ghBadge = document.getElementById('ghAuthBadge');
     ghBadge.textContent = v.ghToken ? 'PAT Saved' : 'Read-Only';
     ghBadge.className = `badge ${v.ghToken ? 'ok' : 'warn'}`;
+
+    updateShieldUi();
+  }
+
+  function updateShieldUi() {
+    const txt = document.getElementById('shieldBarText');
+    const btn = document.getElementById('shieldToggleBtn');
+    if (txt) {
+      txt.textContent = state.shieldPreferred
+        ? '🛡 Screen Shield Active — Screenshots blocked'
+        : '👁 Screen Shield Off — Screenshots allowed';
+    }
+    if (btn) btn.textContent = state.shieldPreferred ? 'Turn Off' : 'Turn On';
   }
 
   function renderQuickActions(m, v) {
@@ -458,14 +456,21 @@
     const val = (raw || '').trim();
     if (!val) return '';
     if (/^UC[A-Za-z0-9_-]{20,}$/.test(val)) return val;
+    const chMatch = val.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{20,})/i);
+    if (chMatch) return chMatch[1];
     const handleUrl = val.startsWith('http')
       ? val
       : (val.startsWith('@') ? `https://www.youtube.com/${val}` : `https://www.youtube.com/@${val}`);
-    const res = await nativeFetch(handleUrl);
-    if (res.ok && res.body) {
-      const m = res.body.match(/"(?:externalId|channelId)":"(UC[A-Za-z0-9_-]{20,})"/);
-      if (m) return m[1];
-    }
+    try {
+      const res = await Promise.race([
+        nativeFetch(handleUrl),
+        new Promise((r) => setTimeout(() => r({ ok: false }), 6000)),
+      ]);
+      if (res.ok && res.body) {
+        const m = res.body.match(/"(?:externalId|channelId)":"(UC[A-Za-z0-9_-]{20,})"/);
+        if (m) return m[1];
+      }
+    } catch {}
     return val;
   }
 
@@ -518,20 +523,25 @@
   }
 
   async function fetchChannelRss(cid, tag) {
-    if (!cid) return [];
+    if (!cid || !/^UC/.test(cid)) return [];
     const res = await nativeFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cid)}&_=${Date.now()}`);
     return res.ok ? parseRssXml(res.body, tag) : [];
   }
 
   async function fetchRuns(repo, v) {
-    if (!repo) return [];
+    if (!repo || !repo.includes('/')) return [];
     const res = await nativeFetch(`https://api.github.com/repos/${repo}/actions/runs?per_page=8`, { headers: ghHeaders(v) });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (res.status === 403 && /rate limit/i.test(res.body || '')) {
+        showBanner('GitHub API rate limit reached — add your GitHub PAT in Settings for 5,000 req/hr.', false);
+      }
+      return [];
+    }
     try { return JSON.parse(res.body).workflow_runs || []; } catch { return []; }
   }
 
   async function fetchSecretsMeta(repo, v) {
-    if (!v.ghToken || !repo) return null;
+    if (!v.ghToken || !repo || !repo.includes('/')) return null;
     const res = await nativeFetch(`https://api.github.com/repos/${repo}/actions/secrets`, { headers: ghHeaders(v) });
     if (!res.ok) return { error: `HTTP ${res.status}` };
     try { return JSON.parse(res.body).secrets || []; } catch { return null; }
@@ -540,7 +550,7 @@
   async function fetchTownStories(v) {
     state.stories = [];
     state.priorityOrder = [];
-    if (!v.townRepo) return;
+    if (!v.townRepo || !v.townRepo.includes('/')) return;
     try {
       const pyRes = await nativeFetch(`https://raw.githubusercontent.com/${v.townRepo}/main/cloud_town.py?_=${Date.now()}`, { headers: ghHeaders(v) });
       if (pyRes.ok) {
@@ -717,15 +727,15 @@
     });
     if (res.status === 204 || res.ok) {
       toast(`Started ${workflowFile}!`);
-      showBanner(`Dispatched ${workflowFile} on ${repo}.`, true);
+      showBanner(`Dispatched ${workflowFile} on ${repo}. Refreshing runs…`, true);
       setTimeout(() => app.refreshAll(), 2200);
     } else {
-      showBanner(`Dispatch failed (HTTP ${res.status}): check GitHub PAT scopes.`, false);
+      showBanner(`Dispatch failed: ${ghErrMsg(res)}`, false);
     }
   }
 
   function openModal(title, sub, bodyHtml, footHtml = '', protectScreen = false) {
-    if (protectScreen) setShield(true);
+    if (protectScreen && state.shieldPreferred) setShield(true);
     document.getElementById('modalTitle').textContent = title;
     document.getElementById('modalSub').textContent = sub;
     document.getElementById('modalBody').innerHTML = bodyHtml;
@@ -734,7 +744,6 @@
   }
 
   function enterUnlockedWorkspace(meta, vault) {
-    refreshBillingState();
     state.activeMeta = meta;
     state.activeVault = emptyVault(vault);
     document.getElementById('authGate').classList.add('hidden');
@@ -760,7 +769,6 @@
     const chs = payload.channels || [];
     const primaryCh = chs[0] || {};
 
-    // Connecting a specific channel slot inside an unlocked workspace
     if ((pending.slot === 'clips' || pending.slot === 'town') && state.activeMeta && state.activeVault) {
       const m = state.activeMeta;
       const v = state.activeVault;
@@ -822,80 +830,22 @@
       return;
     }
 
-    if (!existing && state.profiles.length >= 1 && !state.billing.isPro) {
-      app.openUpgradeModal('Free tier includes 1 account. Upgrade to Pro for unlimited accounts.');
-      return;
-    }
-
     bridgeSaveVault(meta, nextVault, '');
     toast(`Signed in as ${u.email || u.name}!`);
     enterUnlockedWorkspace(meta, nextVault);
   };
 
   window.app = {
-    openUpgradeModal(reason = '') {
-      const b = refreshBillingState();
-      if (b.isPro) {
-        openModal(
-          '★ ClipForge Pro Active',
-          `Plan: ${b.plan || 'Lifetime'}`,
-          `<div class="banner ok" style="margin:0 0 12px">Your device has full ClipForge Pro unlocked (AES-256 encrypted license).</div>
-           <div class="feature-list">
-             <div>✓ Unlimited Multi-Account Switcher</div>
-             <div>✓ Dual Studio Mode (Clips + 3D Stories)</div>
-             <div>✓ 1-Tap Libsodium GitHub Secret Sync</div>
-             <div>✓ Story Script Inspector &amp; Custom Themes</div>
-             <div>✓ Encrypted Backup Export</div>
-           </div>`,
-          `<button class="secondary-btn" onclick="app.closeModal()">Close</button>`
-        );
-        return;
-      }
-
-      const reasonHtml = reason ? `<div class="banner" style="margin:0 0 10px">${esc(reason)}</div>` : '';
-      const buyBtn = b.hasCheckoutUrl
-        ? `<button class="primary-btn btn-purple-solid" onclick="app.openExternal('${esc(b.checkoutUrl)}')" style="width:100%;margin-bottom:12px">Buy Pro License (${esc(b.priceDisplay)}) ↗</button>`
-        : `<div class="banner" style="margin:0 0 10px">Checkout link not linked yet — ask seller for your Dodo / Pro License Key or configure PRO_CHECKOUT_URL in BillingConfig.</div>`;
-
-      openModal(
-        '★ Upgrade to ClipForge Pro',
-        `${b.priceDisplay} • Real Verified License`,
-        `${reasonHtml}
-         <div class="feature-list">
-           <div>✓ <strong>Unlimited Accounts</strong> &amp; instant switcher</div>
-           <div>✓ <strong>Dual Studio Mode</strong> (Clips + 3D Stories together)</div>
-           <div>✓ <strong>1-Tap Libsodium Secret Sync</strong> to GitHub repos</div>
-           <div>✓ <strong>Story Script Inspector</strong> &amp; <strong>Custom Themes</strong></div>
-           <div>✓ <strong>Encrypted JSON Backup Export</strong></div>
-         </div>
-         ${buyBtn}
-         <div class="form-row">
-           <label for="proKeyInput">Already paid? Paste your License Key</label>
-           <input id="proKeyInput" type="text" placeholder="Dodo license key or CFPRO..." autocomplete="off" />
-         </div>`,
-        `<button class="primary-btn btn-green-solid" onclick="app.submitProActivation()">Verify &amp; Unlock Pro</button>`,
-        true
-      );
-    },
-
-    async submitProActivation() {
-      const key = document.getElementById('proKeyInput')?.value?.trim() || '';
-      if (!key) { toast('Paste your license key first'); return; }
-      toast('Verifying license…');
-      const res = await nativeActivatePro(key);
-      if (!res.ok) {
-        toast(res.error || 'Invalid license key');
-        return;
-      }
-      refreshBillingState();
-      app.closeModal();
-      toast('★ ClipForge Pro unlocked!');
-      if (state.activeMeta) renderAll();
-    },
-
     toggleEye(inputId) {
       const el = document.getElementById(inputId);
       if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    },
+
+    toggleUserShield() {
+      state.shieldPreferred = !state.shieldPreferred;
+      setShield(state.activeTab === 'settings' && state.shieldPreferred);
+      updateShieldUi();
+      toast(state.shieldPreferred ? 'Screen Shield enabled' : 'Screen Shield disabled for Settings');
     },
 
     finishLockedGoogleSync(uid) {
@@ -1012,43 +962,41 @@
     },
 
     async createCustomProfile() {
-      if (state.profiles.length >= 1 && !state.billing.isPro) {
-        app.openUpgradeModal('Free tier includes 1 account. Upgrade to Pro to add more accounts!');
-        return;
-      }
-      const name = document.getElementById('newNameInput').value.trim() || 'My Studio';
-      const email = document.getElementById('newEmailInput').value.trim() || 'private-profile';
-      const pin = document.getElementById('newPinInput').value.trim();
-      let layoutMode = document.getElementById('newLayoutSelect').value;
-      let accent = document.getElementById('newAccentSelect').value;
-      if (!state.billing.isPro) {
-        if (layoutMode === 'dual') layoutMode = 'youtube';
-        accent = 'violet';
-      }
-      const rawCid = document.getElementById('newChannelIdInput').value.trim();
-      const customCid = await resolveChannelInput(rawCid || (email.startsWith('@') ? email : ''));
+      const btn = document.getElementById('createProfileBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+      try {
+        const name = document.getElementById('newNameInput').value.trim() || 'My Studio';
+        const email = document.getElementById('newEmailInput').value.trim() || 'private-profile';
+        const pin = document.getElementById('newPinInput').value.trim();
+        const layoutMode = document.getElementById('newLayoutSelect').value;
+        const accent = document.getElementById('newAccentSelect').value;
+        const rawCid = document.getElementById('newChannelIdInput').value.trim();
+        const customCid = await resolveChannelInput(rawCid || (email.startsWith('@') ? email : ''));
 
-      const uid = 'prof_' + Date.now();
-      const meta = {
-        uid,
-        authType: 'profile',
-        name,
-        email,
-        avatarUrl: '',
-        accent,
-        layoutMode,
-        hasPin: Boolean(pin),
-      };
-      const vault = emptyVault({
-        displayName: name,
-        personalCid: customCid,
-        peakCid: layoutMode === 'clips' ? customCid : '',
-        townCid: layoutMode === 'town' ? customCid : '',
-      });
-      const saved = bridgeSaveVault(meta, vault, pin);
-      meta.hasPin = saved.hasPin;
-      document.getElementById('newPinInput').value = '';
-      enterUnlockedWorkspace(meta, vault);
+        const uid = 'prof_' + Date.now();
+        const meta = {
+          uid,
+          authType: 'profile',
+          name,
+          email,
+          avatarUrl: '',
+          accent,
+          layoutMode,
+          hasPin: Boolean(pin),
+        };
+        const vault = emptyVault({
+          displayName: name,
+          personalCid: customCid,
+          peakCid: layoutMode === 'clips' ? customCid : '',
+          townCid: layoutMode === 'town' ? customCid : '',
+        });
+        const saved = bridgeSaveVault(meta, vault, pin);
+        meta.hasPin = saved.hasPin;
+        document.getElementById('newPinInput').value = '';
+        enterUnlockedWorkspace(meta, vault);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Private Workspace'; }
+      }
     },
 
     openImportModal() {
@@ -1063,12 +1011,9 @@
     },
 
     submitImport() {
-      if (state.profiles.length >= 1 && !state.billing.isPro) {
-        app.openUpgradeModal('Importing a 2nd account requires ClipForge Pro.');
-        return;
-      }
       try {
-        const obj = JSON.parse(document.getElementById('importJsonArea').value.trim());
+        const cleaned = sanitizeJsonPaste(document.getElementById('importJsonArea').value);
+        const obj = JSON.parse(cleaned);
         const pin = document.getElementById('importPinInput').value.trim();
         const uid = 'prof_' + Date.now();
         const meta = {
@@ -1084,21 +1029,15 @@
         const vault = emptyVault(obj);
         const saved = bridgeSaveVault(meta, vault, pin);
         meta.hasPin = saved.hasPin;
-        if (saved.layoutMode) meta.layoutMode = saved.layoutMode;
-        if (saved.accent) meta.accent = saved.accent;
         app.closeModal();
         enterUnlockedWorkspace(meta, vault);
         toast('Encrypted & imported!');
       } catch (e) {
-        toast('Invalid JSON: ' + e.message);
+        toast('Invalid JSON — check braces/quotes: ' + e.message);
       }
     },
 
     exportMyConfig() {
-      if (!state.billing.isPro) {
-        app.openUpgradeModal('Encrypted Backup Export is a ClipForge Pro feature.');
-        return;
-      }
       const m = state.activeMeta;
       const v = state.activeVault;
       if (!m || !v) return;
@@ -1112,7 +1051,7 @@
       state._lastExport = bundle;
       openModal(
         'Private Setup Backup',
-        'Screen Shield Active — Keep this JSON private',
+        'Keep this JSON private — contains your credentials & repos',
         `<div class="log-box">${esc(bundle)}</div>`,
         `<button class="primary-btn btn-purple-solid" onclick="app.copyBackupJson()">Copy JSON</button>`,
         true
@@ -1136,20 +1075,13 @@
     },
 
     async syncRepoSecrets(target) {
-      if (!state.billing.isPro) {
-        app.openUpgradeModal('1-Tap Libsodium Secret Sync requires ClipForge Pro.');
-        return;
-      }
-      app.saveSettings();
+      await app.saveSettings(true);
       const v = state.activeVault;
-      if (!v?.ghToken) {
-        toast('Enter your GitHub PAT first');
-        return;
-      }
+      if (!v?.ghToken) { toast('Enter your GitHub PAT first'); return; }
       const isClips = target === 'clips';
       const repo = isClips ? v.peakRepo : v.townRepo;
-      if (!repo) {
-        toast(`Enter your ${isClips ? 'Clips' : '3D Stories'} GitHub Repo first`);
+      if (!repo || !repo.includes('/')) {
+        toast(`Enter a valid ${isClips ? 'Clips' : '3D Stories'} Repo (owner/repo) first`);
         return;
       }
 
@@ -1200,7 +1132,7 @@
 
     switchTab(tab) {
       state.activeTab = tab;
-      setShield(tab === 'settings');
+      setShield(tab === 'settings' && state.shieldPreferred);
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
       document.getElementById(`tab-${tab}`).classList.add('active');
       document.querySelectorAll('.nav-item').forEach((b) => {
@@ -1293,33 +1225,30 @@
       openModal(runName || `Run #${runId}`, `${repo} • Run ${runId}`, '<div class="empty-state">Loading cloud job logs…</div>');
       const foot = `<button class="primary-btn btn-purple-solid" onclick="app.openExternal('https://github.com/${esc(repo)}/actions/runs/${runId}')">Open Run on GitHub ↗</button>`;
       if (!v?.ghToken) {
-        openModal(runName, repo, '<p class="help-text">Add your GitHub token in Settings to inspect live job logs.</p>', foot);
+        openModal(runName, repo, '<p class="help-text">Add your GitHub token in Settings to inspect live job logs directly inside the app.</p>', foot);
         return;
       }
       const jobsRes = await nativeFetch(`https://api.github.com/repos/${repo}/actions/runs/${runId}/jobs`, { headers: ghHeaders(v) });
-      if (!jobsRes.ok) { openModal(runName, repo, `<div class="log-box log-err">HTTP ${jobsRes.status}</div>`, foot); return; }
+      if (!jobsRes.ok) { openModal(runName, repo, `<div class="log-box log-err">${esc(ghErrMsg(jobsRes))}</div>`, foot); return; }
       const jobs = JSON.parse(jobsRes.body).jobs || [];
       if (!jobs.length) { openModal(runName, repo, '<div class="empty-state">Job queued…</div>', foot); return; }
-      const logRes = await nativeFetch(`https://api.github.com/repos/${repo}/actions/jobs/${jobs[0].id}/logs`, { headers: ghHeaders(v) });
-      if (!logRes.ok) { openModal(runName, repo, `<div class="log-box log-err">Logs HTTP ${logRes.status}</div>`, foot); return; }
+      const targetJob = jobs.find((j) => j.conclusion === 'failure') || jobs.find((j) => j.status === 'in_progress') || jobs[0];
+      const logRes = await nativeFetch(`https://api.github.com/repos/${repo}/actions/jobs/${targetJob.id}/logs`, { headers: ghHeaders(v) });
+      if (!logRes.ok) { openModal(runName, repo, `<div class="log-box log-err">Logs: ${esc(ghErrMsg(logRes))}</div>`, foot); return; }
       const lines = logRes.body.split('\n');
       const hi = lines.filter((l) => /\[(PICK-HERO|STAGED-HERO|PICK|UPLOAD|LIVE|SKIP|COOLDOWN|ERROR|FAIL|NONE)\]|youtu\.be|youtube\.com\/shorts/i.test(l));
       const formatted = [...(hi.length ? ['=== KEY EVENTS ===', ...hi.slice(-25), ''] : []), '=== LOG TAIL ===', ...lines.slice(-60)]
         .map((l) => /error|fail|invalid_grant/i.test(l) ? `<span class="log-err">${esc(l)}</span>` : (/\[(LIVE|UPLOAD|STAGED-HERO|PICK-HERO|PICK)\]|youtu/i.test(l) ? `<span class="log-hi">${esc(l)}</span>` : esc(l)))
         .join('\n');
-      openModal(runName, `Job ${jobs[0].name} • ${jobs[0].conclusion || jobs[0].status}`, `<div class="log-box">${formatted}</div>`, foot);
+      openModal(runName, `Job ${targetJob.name} • ${targetJob.conclusion || targetJob.status}`, `<div class="log-box">${formatted}</div>`, foot);
     },
 
     async inspectStory(slug) {
-      if (!state.billing.isPro) {
-        app.openUpgradeModal('Full Story Script Inspector requires ClipForge Pro.');
-        return;
-      }
       const v = state.activeVault;
       if (!v?.townRepo) return;
       openModal(slug, 'Loading story.json…', '<div class="empty-state">Fetching script…</div>');
       const res = await nativeFetch(`https://raw.githubusercontent.com/${v.townRepo}/main/stories/${encodeURIComponent(slug)}/story.json?_=${Date.now()}`, { headers: ghHeaders(v) });
-      if (!res.ok) { openModal(slug, 'Error', `<div class="log-box log-err">HTTP ${res.status}</div>`); return; }
+      if (!res.ok) { openModal(slug, 'Error', `<div class="log-box log-err">${esc(ghErrMsg(res))}</div>`); return; }
       let data; try { data = JSON.parse(res.body); } catch { data = null; }
       if (!data) { openModal(slug, 'Raw', `<div class="log-box">${esc(res.body.slice(0, 4000))}</div>`); return; }
       const ytTitle = data.youtube?.title || data.title || slug;
@@ -1333,49 +1262,56 @@
     closeModal(e) {
       if (e && e.target && e.target.id !== 'modalOverlay') return;
       document.getElementById('modalOverlay').classList.add('hidden');
-      setShield(state.activeTab === 'settings');
+      setShield(state.activeTab === 'settings' && state.shieldPreferred);
     },
 
-    saveSettings() {
+    async saveSettings(silent = false) {
       const m = state.activeMeta;
       const v = state.activeVault;
       if (!m || !v) return;
 
-      const reqLayout = document.getElementById('wsLayoutSelect').value;
-      const reqAccent = document.getElementById('wsAccentSelect').value;
-      if (!state.billing.isPro && (reqLayout === 'dual' || reqAccent !== 'violet')) {
-        app.openUpgradeModal('Dual Studio Mode & Custom Theme Accents require ClipForge Pro.');
-        return;
+      const btn = document.getElementById('saveSettingsBtn');
+      if (btn && !silent) { btn.disabled = true; btn.textContent = 'Encrypting…'; }
+      try {
+        const newPin = document.getElementById('wsPinInput').value.trim();
+        m.layoutMode = document.getElementById('wsLayoutSelect').value;
+        m.accent = document.getElementById('wsAccentSelect').value;
+
+        const [personalCid, peakCid, townCid] = await Promise.all([
+          resolveChannelInput(document.getElementById('personalCidInput').value),
+          resolveChannelInput(document.getElementById('peakCidInput').value),
+          resolveChannelInput(document.getElementById('townCidInput').value),
+        ]);
+
+        const nextVault = emptyVault({
+          ...v,
+          displayName: document.getElementById('wsTitleInput').value.trim() || m.name || 'ClipForge Studio',
+          ghToken: document.getElementById('ghTokenInput').value.trim(),
+          aiKey: document.getElementById('aiKeyInput').value.trim(),
+          oauthClientId: document.getElementById('wsOAuthCidInput').value.trim(),
+          oauthClientSecret: document.getElementById('wsOAuthSecInput').value.trim(),
+          personalCid,
+          peakLabel: document.getElementById('peakLabelInput').value.trim() || 'Clips Channel',
+          peakRepo: document.getElementById('peakRepoInput').value.trim(),
+          peakCid,
+          peakRt: document.getElementById('peakRtInput').value.trim(),
+          townLabel: document.getElementById('townLabelInput').value.trim() || '3D Stories',
+          townRepo: document.getElementById('townRepoInput').value.trim(),
+          townCid,
+          townRt: document.getElementById('townRtInput').value.trim(),
+        });
+
+        const saved = bridgeSaveVault(m, nextVault, newPin);
+        m.hasPin = saved.hasPin;
+        state.activeVault = nextVault;
+        document.getElementById('wsPinInput').value = '';
+        if (!silent) {
+          toast('Vault encrypted & saved!');
+          app.refreshAll();
+        }
+      } finally {
+        if (btn && !silent) { btn.disabled = false; btn.textContent = 'Encrypt & Save Vault'; }
       }
-
-      const newPin = document.getElementById('wsPinInput').value.trim();
-      m.layoutMode = reqLayout;
-      m.accent = reqAccent;
-
-      const nextVault = emptyVault({
-        ...v,
-        displayName: document.getElementById('wsTitleInput').value.trim() || m.name || 'ClipForge Studio',
-        ghToken: document.getElementById('ghTokenInput').value.trim(),
-        aiKey: document.getElementById('aiKeyInput').value.trim(),
-        oauthClientId: document.getElementById('wsOAuthCidInput').value.trim(),
-        oauthClientSecret: document.getElementById('wsOAuthSecInput').value.trim(),
-        personalCid: document.getElementById('personalCidInput').value.trim(),
-        peakLabel: document.getElementById('peakLabelInput').value.trim() || 'Clips Channel',
-        peakRepo: document.getElementById('peakRepoInput').value.trim(),
-        peakCid: document.getElementById('peakCidInput').value.trim(),
-        peakRt: document.getElementById('peakRtInput').value.trim(),
-        townLabel: document.getElementById('townLabelInput').value.trim() || '3D Stories',
-        townRepo: document.getElementById('townRepoInput').value.trim(),
-        townCid: document.getElementById('townCidInput').value.trim(),
-        townRt: document.getElementById('townRtInput').value.trim(),
-      });
-
-      const saved = bridgeSaveVault(m, nextVault, newPin);
-      m.hasPin = saved.hasPin;
-      state.activeVault = nextVault;
-      document.getElementById('wsPinInput').value = '';
-      toast('Vault encrypted & saved!');
-      app.refreshAll();
     },
   };
 
@@ -1397,7 +1333,6 @@
     } catch {}
   }
 
-  refreshBillingState();
   state.profiles = bridgeListProfiles();
   const lastUid = hasBridge() ? window.ClipForgeBridge.getLastUid() : '';
   const lastProfile = state.profiles.find((p) => p.uid === lastUid);

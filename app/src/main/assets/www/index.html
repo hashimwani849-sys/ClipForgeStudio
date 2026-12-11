@@ -27,8 +27,8 @@
         </div>
         <h1>ClipForge Studio</h1>
         <p>Hardware-encrypted multi-user creator studio. Every user has an isolated AES-256 vault, Google login &amp; custom interface.</p>
-        <div style="margin-top:10px">
-          <button class="pro-pill" id="authProBtn" onclick="app.openUpgradeModal()">★ Free Plan • Upgrade / Activate Pro</button>
+        <div style="margin-top:8px">
+          <span class="badge ok">All Features Unlocked • Multi-Account</span>
         </div>
       </div>
 
@@ -131,7 +131,7 @@
           <input id="newChannelIdInput" type="text" placeholder="UC... or @YourChannel" />
         </div>
         <div class="btn-row">
-          <button class="primary-btn btn-purple-solid" onclick="app.createCustomProfile()">Create Private Workspace</button>
+          <button class="primary-btn btn-purple-solid" id="createProfileBtn" onclick="app.createCustomProfile()">Create Private Workspace</button>
           <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
         </div>
       </div>
@@ -162,7 +162,6 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="pro-pill" id="topProBtn" onclick="app.openUpgradeModal()">FREE</button>
         <button class="user-chip" id="userChipBtn" onclick="app.lockAndSwitchAccount()">
           <span class="avatar-circle" id="topAvatar">C</span>
           <span class="user-chip-name" id="topUserName">Account</span>
@@ -198,17 +197,6 @@
             <button class="mini-btn" onclick="app.switchTab('settings')">Open Vault →</button>
           </div>
           <div class="step-chips" id="setupChipsRow"></div>
-        </div>
-
-        <div id="upgradeBannerCard" class="card pro-card">
-          <div class="card-title-row">
-            <h2>★ Upgrade to ClipForge Pro</h2>
-            <span class="badge warn" id="proPriceTag">₹299 / $4.99 Lifetime</span>
-          </div>
-          <p class="help-text" style="margin-bottom:8px">
-            Free includes <strong>1 account &amp; 1 channel</strong>. Upgrade to unlock Unlimited Multi-Account switching, Dual Studio (Clips + 3D), 1-Tap Libsodium Secret Sync, Story Script Inspector &amp; Custom Themes.
-          </p>
-          <button class="primary-btn btn-purple-solid" onclick="app.openUpgradeModal()">Upgrade or Activate Pro Key</button>
         </div>
 
         <div class="kpi-grid" id="overviewKpiGrid">
@@ -404,8 +392,11 @@
       <!-- SETTINGS, API KEYS & SECRET SYNC TAB -->
       <section class="tab-panel" id="tab-settings">
         <div class="shield-bar">
-          <span>🛡 Screen Shield Active — Screenshots blocked in Settings</span>
-          <span id="pinStatusBadge">No PIN</span>
+          <span id="shieldBarText">🛡 Screen Shield Active — Screenshots blocked</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="mini-btn" id="shieldToggleBtn" onclick="app.toggleUserShield()">Toggle</button>
+            <span id="pinStatusBadge">No PIN</span>
+          </div>
         </div>
 
         <div class="card">
@@ -543,13 +534,13 @@
           </div>
 
           <div class="btn-row">
-            <button class="primary-btn btn-purple-solid" onclick="app.saveSettings()">Encrypt &amp; Save Vault</button>
+            <button class="primary-btn btn-purple-solid" id="saveSettingsBtn" onclick="app.saveSettings()">Encrypt &amp; Save Vault</button>
           </div>
         </div>
 
         <div class="card">
           <div class="card-title-row">
-            <h2>1-Tap Sync Secrets to GitHub <span class="pro-pill" style="margin-left:4px">PRO</span></h2>
+            <h2>1-Tap Sync Secrets to GitHub</h2>
             <span class="badge ok">Libsodium Sealed</span>
           </div>
           <p class="help-text">
