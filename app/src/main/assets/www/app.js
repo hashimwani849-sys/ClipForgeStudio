@@ -49,6 +49,49 @@
     });
   }
 
+  const AI_PROVIDERS = [
+    { id: 'gemini', name: 'Google Gemini (Free tier)', base: 'https://generativelanguage.googleapis.com/v1beta', kind: 'gemini', keyUrl: 'https://aistudio.google.com/apikey', defModel: 'gemini-2.5-flash' },
+    { id: 'groq', name: 'Groq (Free tier • Ultra-fast)', base: 'https://api.groq.com/openai/v1', kind: 'openai', keyUrl: 'https://console.groq.com/keys', defModel: 'llama-3.3-70b-versatile' },
+    { id: 'openrouter', name: 'OpenRouter (:free models)', base: 'https://openrouter.ai/api/v1', kind: 'openai', keyUrl: 'https://openrouter.ai/keys', defModel: 'google/gemini-2.5-flash' },
+    { id: 'openai', name: 'OpenAI (GPT-4o / GPT-5)', base: 'https://api.openai.com/v1', kind: 'openai', keyUrl: 'https://platform.openai.com/api-keys', defModel: 'gpt-4o-mini' },
+    { id: 'xai', name: 'Grok (xAI)', base: 'https://api.x.ai/v1', kind: 'openai', keyUrl: 'https://console.x.ai', defModel: 'grok-4' },
+    { id: 'anthropic', name: 'Anthropic Claude', base: 'https://api.anthropic.com/v1', kind: 'anthropic', keyUrl: 'https://console.anthropic.com', defModel: 'claude-3-5-sonnet-latest' },
+    { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', kind: 'openai', keyUrl: 'https://platform.deepseek.com/api_keys', defModel: 'deepseek-chat' },
+    { id: 'mistral', name: 'Mistral AI (Free trial tier)', base: 'https://api.mistral.ai/v1', kind: 'openai', keyUrl: 'https://console.mistral.ai/api-keys', defModel: 'mistral-small-latest' },
+    { id: 'nvidia', name: 'NVIDIA NIM (Free dev)', base: 'https://integrate.api.nvidia.com/v1', kind: 'openai', keyUrl: 'https://build.nvidia.com', defModel: 'meta/llama-3.1-70b-instruct' },
+    { id: 'cerebras', name: 'Cerebras', base: 'https://api.cerebras.ai/v1', kind: 'openai', keyUrl: 'https://cloud.cerebras.ai', defModel: 'llama3.3-70b' },
+    { id: 'together', name: 'Together AI', base: 'https://api.together.xyz/v1', kind: 'openai', keyUrl: 'https://api.together.ai/settings/api-keys', defModel: '' },
+    { id: 'fireworks', name: 'Fireworks AI', base: 'https://api.fireworks.ai/inference/v1', kind: 'openai', keyUrl: 'https://fireworks.ai/account/api-keys', defModel: '' },
+    { id: 'moonshot', name: 'Moonshot (Kimi)', base: 'https://api.moonshot.ai/v1', kind: 'openai', keyUrl: 'https://platform.moonshot.ai/console/api-keys', defModel: '' },
+    { id: 'qwen', name: 'Qwen (Alibaba)', base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', kind: 'openai', keyUrl: 'https://bailian.console.alibabacloud.com', defModel: 'qwen-plus' },
+    { id: 'ollama', name: 'Ollama (Local • No Key)', base: 'http://127.0.0.1:11434/v1', kind: 'openai', keyUrl: 'https://ollama.com', defModel: 'llama3.1' },
+    { id: 'lmstudio', name: 'LM Studio (Local • No Key)', base: 'http://127.0.0.1:1234/v1', kind: 'openai', keyUrl: 'https://lmstudio.ai', defModel: '' },
+    { id: 'custom', name: 'Custom (OpenAI-compatible)', base: '', kind: 'openai', keyUrl: '', defModel: '' },
+  ];
+
+  const CAP_PRESETS = {
+    classic: { label: 'Classic Pop', size: 22, color: '#FFFFFF', hi: '#FFF000', bg: 'transparent', shadow: '0 2px 6px rgba(0,0,0,0.85)', per: 3, upper: true },
+    bigword: { label: 'Big Word', size: 28, color: '#FFFFFF', hi: '#FF8B33', bg: 'transparent', shadow: '0 3px 10px rgba(0,0,0,0.9)', per: 1, upper: true },
+    subtitle: { label: 'Clean Subtitle', size: 17, color: '#F8FAFC', hi: '#F8FAFC', bg: 'rgba(0,0,0,0.55)', shadow: 'none', per: 5, upper: false },
+    boxed: { label: 'Boxed Minimal', size: 19, color: '#FFFFFF', hi: '#FF8B33', bg: '#1E1612', shadow: 'none', per: 3, upper: true },
+    hype: { label: 'Gaming Hype', size: 24, color: '#FFFFFF', hi: '#22D3EE', bg: 'transparent', shadow: '0 2px 10px rgba(6,182,212,0.55)', per: 2, upper: true },
+  };
+
+  const BUILTIN_STREAMERS = [
+    { login: 'ironmouse', plat: 'twitch', cat: 'vtuber', label: 'Ironmouse • VTuber' },
+    { login: 'cdawgva', plat: 'twitch', cat: 'vtuber', label: 'CDawgVA • Variety' },
+    { login: 'vedal987', plat: 'twitch', cat: 'vtuber', label: 'Neuro-sama / Vedal • VTuber' },
+    { login: 'shylily', plat: 'twitch', cat: 'vtuber', label: 'Shylily • VTuber' },
+    { login: 'emiru', plat: 'twitch', cat: 'variety', label: 'Emiru • Gaming / Cosplay' },
+    { login: 'valkyrae', plat: 'twitch', cat: 'variety', label: 'Valkyrae • Variety' },
+    { login: 'caseoh_', plat: 'twitch', cat: 'variety', label: 'CaseOh • Horror / Reactions' },
+    { login: 'kaicenat', plat: 'twitch', cat: 'variety', label: 'Kai Cenat • IRL / Gaming' },
+    { login: 'ishowspeed', plat: 'youtube', cat: 'variety', label: 'IShowSpeed • IRL / Variety' },
+    { login: 'jynxzi', plat: 'twitch', cat: 'fps', label: 'Jynxzi • R6 Siege' },
+    { login: 'ohnepixel', plat: 'twitch', cat: 'fps', label: 'ohnePixel • CS2' },
+    { login: 'xqc', plat: 'kick', cat: 'variety', label: 'xQc • Kick / Twitch' },
+  ];
+
   function istParts(dateObj = new Date()) {
     const d = new Date(dateObj.getTime() + 19800000);
     const yyyy = d.getUTCFullYear();
@@ -134,7 +177,14 @@
     return {
       displayName: 'ClipForge Studio',
       ghToken: '',
+      aiProvider: 'gemini',
+      aiModels: 'gemini-2.5-flash',
+      aiBaseUrl: '',
       aiKey: '',
+      captionStyle: { preset: 'classic', per: 3, upper: true },
+      customStreamers: [],
+      serverUrl: '',
+      serverToken: '',
       oauthClientId: '',
       oauthClientSecret: '',
       accessToken: '',
@@ -194,6 +244,11 @@
     pendingOAuth: null,
     shieldPreferred: true,
     activeTab: 'overview',
+    clipsSubtab: 'workflows',
+    townSubtab: 'queue',
+    streamerCat: 'all',
+    liveStatusMap: {},
+    serverJobs: [],
     peakFeed: [],
     townFeed: [],
     personalFeed: [],
@@ -206,6 +261,12 @@
     refreshing: false,
   };
 
+  function populateAiProviderSelect() {
+    const sel = document.getElementById('aiProviderSelect');
+    if (!sel || sel.options.length) return;
+    sel.innerHTML = AI_PROVIDERS.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  }
+
   function clearSessionMemory() {
     if (hasBridge()) window.ClipForgeBridge.lockSession();
     state.activeMeta = null;
@@ -217,11 +278,13 @@
     state.townRuns = [];
     state.stories = [];
     state.priorityOrder = [];
+    state.serverJobs = [];
     state.peakSecrets = null;
     state.townSecrets = null;
     [
-      'ghTokenInput', 'aiKeyInput', 'wsOAuthCidInput', 'wsOAuthSecInput',
-      'oauthClientIdInput', 'oauthClientSecretInput', 'wsPinInput', 'peakRtInput', 'townRtInput',
+      'ghTokenInput', 'aiKeyInput', 'studioAiKeyInput', 'serverTokenInput',
+      'wsOAuthCidInput', 'wsOAuthSecInput', 'oauthClientIdInput', 'oauthClientSecretInput',
+      'wsPinInput', 'peakRtInput', 'townRtInput',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) { el.value = ''; el.type = 'password'; }
@@ -251,11 +314,11 @@
               <span class="avatar-circle">${avatarHtml}</span>
               <div style="min-width:0">
                 <div class="story-slug">${lockIcon}${esc(p.name)}</div>
-                <div class="story-sub">${esc(p.email || 'Private Profile')} • ${esc(p.layoutMode || 'dual')}</div>
+                <div class="story-sub">${esc(p.email || 'Private Vault')} • ${esc(p.layoutMode || 'dual')}</div>
               </div>
             </div>
             <div style="display:flex;gap:6px;align-items:center">
-              <span class="badge ${p.hasPin ? 'warn' : 'ok'}">${p.hasPin ? 'Locked' : 'Open'}</span>
+              <span class="badge ${p.hasPin ? 'warn' : 'ok'}">${p.hasPin ? 'PIN' : 'Open'}</span>
               <button class="mini-btn" onclick="event.stopPropagation();app.requestDeleteProfile('${esc(p.uid)}')">✕</button>
             </div>
           </div>`;
@@ -270,22 +333,22 @@
     const row = document.getElementById('setupChipsRow');
     const lm = m.layoutMode || 'dual';
     const hasCh = Boolean(v.personalCid || v.peakCid || v.townCid || v.ytChannels?.length);
-    const hasGh = Boolean(v.ghToken);
-    const hasRepo = Boolean(v.peakRepo || v.townRepo || lm === 'youtube');
-    const hasAi = Boolean(v.aiKey || lm === 'town' || lm === 'youtube');
+    const hasGh = Boolean(v.ghToken || v.serverUrl);
+    const hasRepo = Boolean(v.peakRepo || v.townRepo || v.serverUrl || lm === 'youtube');
+    const hasAi = Boolean(v.aiKey || v.aiProvider === 'ollama' || v.aiProvider === 'lmstudio' || lm === 'town' || lm === 'youtube');
 
     if (hasCh && hasGh && hasRepo && hasAi) {
       card.classList.add('hidden');
       return;
     }
     card.classList.remove('hidden');
-    const chip = (done, label) =>
-      `<span class="step-chip ${done ? 'done' : 'todo'}" onclick="app.switchTab('settings')">${done ? '✓' : '•'} ${esc(label)}</span>`;
+    const chip = (done, label, tab = 'settings') =>
+      `<span class="step-chip ${done ? 'done' : 'todo'}" onclick="app.switchTab('${tab}')">${done ? '✓' : '•'} ${esc(label)}</span>`;
     row.innerHTML = [
       chip(hasCh, 'YouTube Channel'),
-      chip(hasGh, 'GitHub PAT'),
-      ...(lm !== 'youtube' ? [chip(hasRepo, 'Cloud Repo(s)')] : []),
-      ...(lm === 'dual' || lm === 'clips' ? [chip(hasAi, 'Gemini AI Key')] : []),
+      chip(hasGh, v.serverUrl ? 'PeakCut Server' : 'GitHub PAT'),
+      ...(lm !== 'youtube' ? [chip(hasRepo, 'Cloud Repo / Server')] : []),
+      ...(lm === 'dual' || lm === 'clips' ? [chip(hasAi, 'AI Provider Key', 'studio')] : []),
       chip(Boolean(m.hasPin), 'Passcode Lock'),
     ].join('');
   }
@@ -295,7 +358,10 @@
     const v = state.activeVault;
     if (!m || !v) return;
 
-    document.body.className = `theme-${m.accent || 'violet'}`;
+    populateAiProviderSelect();
+
+    const uiMode = m.uiMode === 'dark' ? 'mode-dark' : 'mode-light';
+    document.body.className = `theme-${m.accent || 'tangerine'} ${uiMode}`;
     document.getElementById('headerStudioTitle').textContent = v.displayName || m.name || 'ClipForge Studio';
     document.getElementById('topUserName').textContent = m.name || 'Account';
 
@@ -307,10 +373,10 @@
     document.getElementById('profName').textContent = m.name || 'Creator';
     document.getElementById('profEmail').textContent = m.email || 'Encrypted Session';
 
-    const modeNames = { dual: 'Dual Studio', youtube: 'Personal YouTube', clips: 'Clips Engine', town: '3D Story Engine' };
+    const modeNames = { dual: 'Dual Studio', youtube: 'Personal YouTube', clips: 'Clips Engine', town: '3D Studio' };
     document.getElementById('profTags').innerHTML = `
-      <span class="pill pill-accent">${esc(modeNames[m.layoutMode] || 'Dual Studio')}</span>
-      <span class="badge ${m.hasPin ? 'ok' : 'warn'}">${m.hasPin ? '🔒 PIN Protected' : 'No PIN'}</span>`;
+      <span class="pill pill-brand">${esc(modeNames[m.layoutMode] || 'Dual Studio')}</span>
+      <span class="badge ${m.hasPin ? 'ok' : 'warn'}">${m.hasPin ? '🔒 PIN Lock' : 'No PIN'}</span>`;
 
     const gStats = document.getElementById('profGoogleStats');
     if (v.ytChannels && v.ytChannels.length) {
@@ -333,6 +399,7 @@
     const goldenCard = document.getElementById('goldenCard');
     const navPeak = document.getElementById('navPeakBtn');
     const navTown = document.getElementById('navTownBtn');
+    const navStudio = document.getElementById('navStudioBtn');
 
     if (lm === 'youtube') {
       kpiGrid.classList.add('single');
@@ -341,7 +408,8 @@
       goldenCard.classList.add('hidden');
       navPeak.classList.add('hidden');
       navTown.classList.add('hidden');
-      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(2, 1fr)';
+      navStudio.classList.remove('hidden');
+      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(3, 1fr)';
       if (state.activeTab === 'peakcut' || state.activeTab === 'town') app.switchTab('overview');
     } else if (lm === 'clips') {
       kpiGrid.classList.add('single');
@@ -352,7 +420,8 @@
       document.getElementById('schedTownRow').classList.add('hidden');
       navPeak.classList.remove('hidden');
       navTown.classList.add('hidden');
-      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(3, 1fr)';
+      navStudio.classList.remove('hidden');
+      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(4, 1fr)';
       if (state.activeTab === 'town') app.switchTab('overview');
     } else if (lm === 'town') {
       kpiGrid.classList.add('single');
@@ -363,7 +432,8 @@
       document.getElementById('schedTownRow').classList.remove('hidden');
       navPeak.classList.add('hidden');
       navTown.classList.remove('hidden');
-      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(3, 1fr)';
+      navStudio.classList.remove('hidden');
+      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(4, 1fr)';
       if (state.activeTab === 'peakcut') app.switchTab('overview');
     } else {
       kpiGrid.classList.remove('single');
@@ -374,7 +444,8 @@
       document.getElementById('schedTownRow').classList.remove('hidden');
       navPeak.classList.remove('hidden');
       navTown.classList.remove('hidden');
-      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(4, 1fr)';
+      navStudio.classList.remove('hidden');
+      document.getElementById('bottomNav').style.gridTemplateColumns = 'repeat(5, 1fr)';
     }
 
     document.getElementById('modeBadgeLabel').textContent = modeNames[lm] || 'Workspace';
@@ -382,19 +453,26 @@
     document.getElementById('kpiTownName').textContent = v.townLabel || '3D Stories';
     document.getElementById('schedPeakTitle').textContent = `${v.peakLabel || 'Clips'} Daily Short`;
     document.getElementById('schedTownTitle').textContent = `${v.townLabel || '3D Stories'} Short`;
-    document.getElementById('peakTabTitle').textContent = `${v.peakLabel || 'Clips'} • Engine`;
-    document.getElementById('townTabTitle').textContent = `${v.townLabel || '3D Stories'} • Engine`;
-    document.getElementById('navPeakBtn').querySelector('.nav-txt').textContent = v.peakLabel || 'Clips';
-    document.getElementById('navTownBtn').querySelector('.nav-txt').textContent = v.townLabel || '3D Stories';
+    document.getElementById('peakTabTitle').textContent = `${v.peakLabel || 'Clips'} • PeakCut Engine`;
+    document.getElementById('townTabTitle').textContent = `${v.townLabel || '3D Stories'} • 3D Engine`;
+    document.getElementById('navPeakBtn').querySelector('.nav-txt').textContent = 'Clips';
+    document.getElementById('navTownBtn').querySelector('.nav-txt').textContent = '3D Studio';
 
     renderQuickActions(m, v);
 
     document.getElementById('wsTitleInput').value = v.displayName || m.name || 'ClipForge Studio';
+    document.getElementById('wsUiModeSelect').value = m.uiMode === 'dark' ? 'dark' : 'light';
     document.getElementById('wsLayoutSelect').value = m.layoutMode || 'dual';
-    document.getElementById('wsAccentSelect').value = m.accent || 'violet';
+    document.getElementById('wsAccentSelect').value = m.accent || 'tangerine';
     document.getElementById('wsPinInput').value = '';
+    document.getElementById('serverUrlInput').value = v.serverUrl || '';
+    document.getElementById('serverTokenInput').value = v.serverToken || '';
     document.getElementById('ghTokenInput').value = v.ghToken || '';
     document.getElementById('aiKeyInput').value = v.aiKey || '';
+    document.getElementById('studioAiKeyInput').value = v.aiKey || '';
+    document.getElementById('aiProviderSelect').value = v.aiProvider || 'gemini';
+    document.getElementById('aiModelsInput').value = v.aiModels || 'gemini-2.5-flash';
+    document.getElementById('aiBaseUrlInput').value = v.aiBaseUrl || '';
     document.getElementById('wsOAuthCidInput').value = v.oauthClientId || '';
     document.getElementById('wsOAuthSecInput').value = v.oauthClientSecret || '';
     document.getElementById('personalCidInput').value = v.personalCid || v.ytChannels?.[0]?.id || '';
@@ -409,13 +487,26 @@
     document.getElementById('peakRepoTag').textContent = v.peakRepo || 'Not configured';
     document.getElementById('townRepoTag').textContent = v.townRepo || 'Not configured';
 
+    const style = v.captionStyle || { preset: 'classic', per: 3, upper: true };
+    document.getElementById('capPresetSelect').value = style.preset || 'classic';
+    document.getElementById('capPerLine').value = String(style.per || 3);
+    document.getElementById('capUpper').value = style.upper === false ? '0' : '1';
+    document.getElementById('quickStyleSelect').value = style.preset || 'classic';
+    app.updateCaptionPreview();
+
+    const pvObj = AI_PROVIDERS.find((x) => x.id === (v.aiProvider || 'gemini')) || AI_PROVIDERS[0];
+    document.getElementById('writerProviderBadge').textContent = `${pvObj.name.split(' ')[0]} • ${v.aiModels || pvObj.defModel || 'Ready'}`;
+    document.getElementById('serverBridgeBadge').textContent = v.serverUrl ? 'Server Linked' : 'Cloud Actions Mode';
+    document.getElementById('serverBridgeBadge').className = `badge ${v.serverUrl ? 'ok' : ''}`;
+
     const pinBadge = document.getElementById('pinStatusBadge');
-    pinBadge.textContent = m.hasPin ? '🔒 PIN Active' : 'No PIN Set';
+    pinBadge.textContent = m.hasPin ? '🔒 PIN Active' : 'No PIN';
 
     const ghBadge = document.getElementById('ghAuthBadge');
     ghBadge.textContent = v.ghToken ? 'PAT Saved' : 'Read-Only';
     ghBadge.className = `badge ${v.ghToken ? 'ok' : 'warn'}`;
 
+    renderStreamersList();
     updateShieldUi();
   }
 
@@ -435,21 +526,54 @@
     const grid = document.getElementById('quickActionsGrid');
     const btns = [];
     if ((lm === 'dual' || lm === 'clips') && v.peakRepo) {
-      btns.push(`<button class="action-btn btn-red" onclick="app.dispatchPeakCut('auto')"><span class="btn-main">Publish ${esc(v.peakLabel || 'Clips')}</span><span class="btn-sub">viral-shorts • auto</span></button>`);
-      btns.push(`<button class="action-btn btn-purple" onclick="app.openStageHeroPrompt()"><span class="btn-main">Pre-Stage Hero Clip</span><span class="btn-sub">prepare_hero queue</span></button>`);
+      btns.push(`<button class="action-btn brand" onclick="app.dispatchPeakCut('auto')"><span class="btn-main">Publish ${esc(v.peakLabel || 'Clips')}</span><span class="btn-sub">viral-shorts • auto</span></button>`);
+      btns.push(`<button class="action-btn" onclick="app.openStageHeroPrompt()"><span class="btn-main">Stage Hero Clip</span><span class="btn-sub">prepare_hero queue</span></button>`);
     }
     if ((lm === 'dual' || lm === 'town') && v.townRepo) {
-      btns.push(`<button class="action-btn btn-cyan" onclick="app.dispatchTownShorts('auto')"><span class="btn-main">Publish ${esc(v.townLabel || '3D Short')}</span><span class="btn-sub">town-shorts • auto</span></button>`);
+      btns.push(`<button class="action-btn dark" onclick="app.dispatchTownShorts('auto')"><span class="btn-main">Publish ${esc(v.townLabel || '3D Short')}</span><span class="btn-sub">town-shorts • auto</span></button>`);
     }
     if (lm === 'youtube' || (!v.peakRepo && !v.townRepo)) {
       const chId = v.personalCid || v.ytChannels?.[0]?.id || '';
       if (chId) {
-        btns.push(`<button class="action-btn btn-red" onclick="app.openExternal('https://studio.youtube.com/channel/${esc(chId)}')"><span class="btn-main">Open YT Studio</span><span class="btn-sub">Analytics &amp; Revenue</span></button>`);
+        btns.push(`<button class="action-btn brand" onclick="app.openExternal('https://studio.youtube.com/channel/${esc(chId)}')"><span class="btn-main">Open YT Studio</span><span class="btn-sub">Analytics &amp; Revenue</span></button>`);
       }
-      btns.push(`<button class="action-btn btn-cyan" onclick="app.startGoogleOAuth('primary')"><span class="btn-main">Sync Google Account</span><span class="btn-sub">Live subscriber stats</span></button>`);
+      btns.push(`<button class="action-btn" onclick="app.startGoogleOAuth('primary')"><span class="btn-main">Sync Google</span><span class="btn-sub">Live subscriber stats</span></button>`);
     }
-    btns.push(`<button class="action-btn btn-dark" onclick="app.switchTab('settings')"><span class="btn-main">Vault, Keys &amp; Sync</span><span class="btn-sub">API keys &amp; GitHub Secrets</span></button>`);
+    btns.push(`<button class="action-btn" onclick="app.switchTab('studio')"><span class="btn-main">Styles &amp; AI</span><span class="btn-sub">Captions &amp; 17 Providers</span></button>`);
     grid.innerHTML = btns.join('');
+  }
+
+  function renderStreamersList() {
+    const v = state.activeVault;
+    const custom = (v?.customStreamers || []).map((s) => ({ login: s.login, plat: s.plat || 'twitch', cat: 'custom', label: `${s.login} • Custom Tracked` }));
+    const all = [...custom, ...BUILTIN_STREAMERS];
+    const filtered = state.streamerCat === 'all' ? all : all.filter((s) => s.cat === state.streamerCat);
+    const box = document.getElementById('streamersList');
+    if (!box) return;
+    if (!filtered.length) {
+      box.innerHTML = '<div class="empty-state">No streamers in this filter yet. Add any Twitch/Kick username above.</div>';
+      return;
+    }
+    box.innerHTML = filtered.map((s) => {
+      const st = state.liveStatusMap[s.login];
+      const badgeCls = st === true ? 'ok' : (st === false ? '' : 'warn');
+      const badgeTxt = st === true ? 'LIVE NOW' : (st === false ? 'Offline' : s.plat.toUpperCase());
+      const openUrl = s.plat === 'kick'
+        ? `https://kick.com/${s.login}`
+        : (s.plat === 'youtube' ? `https://www.youtube.com/@${s.login}` : `https://www.twitch.tv/${s.login}`);
+      return `
+        <div class="story-item" onclick="app.openExternal('${esc(openUrl)}')">
+          <div style="min-width:0">
+            <div class="story-slug">${esc(s.login)}</div>
+            <div class="story-sub">${esc(s.label)}</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="badge ${badgeCls}">${esc(badgeTxt)}</span>
+            <button class="mini-btn brand" onclick="event.stopPropagation();app.clipStreamerUrl('${esc(openUrl)}','${esc(s.login)}')">Clip</button>
+            ${s.cat === 'custom' ? `<button class="mini-btn" onclick="event.stopPropagation();app.removeCustomStreamer('${esc(s.login)}')">✕</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
   }
 
   async function resolveChannelInput(raw) {
@@ -533,7 +657,7 @@
     const res = await nativeFetch(`https://api.github.com/repos/${repo}/actions/runs?per_page=8`, { headers: ghHeaders(v) });
     if (!res.ok) {
       if (res.status === 403 && /rate limit/i.test(res.body || '')) {
-        showBanner('GitHub API rate limit reached — add your GitHub PAT in Settings for 5,000 req/hr.', false);
+        showBanner('GitHub API rate limit reached — add your GitHub PAT in Vault for 5,000 req/hr.', false);
       }
       return [];
     }
@@ -578,7 +702,7 @@
   }
 
   function renderVideoItem(item, showChannelPill) {
-    const pillCls = item.isTown ? 'pill-cyan' : 'pill-red';
+    const pillCls = item.isTown ? 'pill-cyan' : 'pill-brand';
     const pill = showChannelPill ? `<span class="pill ${pillCls}">${esc(item.channel)}</span>` : '';
     return `
       <div class="video-item" onclick="app.openExternal('${esc(item.url)}')">
@@ -628,9 +752,9 @@
     document.getElementById('ovPeakViews').textContent = primaryFeed.length ? fmtNum(peakTotal) : '—';
     document.getElementById('ovPeakTop').textContent = primaryFeed.length ? `Top: ${fmtNum(peakMax)}` : 'No videos';
     document.getElementById('ovPeakToday').textContent = !v.peakCid && m.layoutMode !== 'youtube'
-      ? 'Set Channel ID in Settings'
-      : (peakToday.length ? `Today: ${fmtNum(peakToday[0].views)} views (${peakToday[0].title.slice(0, 22)}…)` : (peakActive ? 'Cloud job running…' : `${primaryFeed.length} feed videos loaded`));
-    document.getElementById('dotPeakCut').className = `status-dot ${peakToday.length ? 'green' : (peakActive ? 'amber' : (primaryFeed.length ? 'amber' : 'red'))}`;
+      ? 'Set Channel ID in Vault'
+      : (peakToday.length ? `Today: ${fmtNum(peakToday[0].views)} views (${peakToday[0].title.slice(0, 22)}…)` : (peakActive ? 'Cloud job running…' : `${primaryFeed.length} feed videos`));
+    document.getElementById('dotPeakCut').className = `led ${peakToday.length ? 'green' : (peakActive ? 'amber' : (primaryFeed.length ? 'amber' : 'red'))}`;
 
     const townTotal = state.townFeed.reduce((a, x) => a + x.views, 0);
     const townToday = state.townFeed.filter((x) => x.ist.dateStr === nowIst.dateStr);
@@ -638,9 +762,9 @@
     document.getElementById('ovTownViews').textContent = state.townFeed.length ? fmtNum(townTotal) : '—';
     document.getElementById('ovTownCount').textContent = `${state.townFeed.length} Shorts`;
     document.getElementById('ovTownToday').textContent = !v.townCid
-      ? 'Set Channel ID in Settings'
-      : (townToday.length ? `Today: ${fmtNum(townToday[0].views)} views (${townToday[0].title.slice(0, 22)}…)` : (townActive ? '3D Render running…' : `${state.townFeed.length} feed Shorts loaded`));
-    document.getElementById('dotTown').className = `status-dot ${townToday.length ? 'green' : (townActive ? 'amber' : (state.townFeed.length ? 'amber' : 'red'))}`;
+      ? 'Set Channel ID in Vault'
+      : (townToday.length ? `Today: ${fmtNum(townToday[0].views)} views (${townToday[0].title.slice(0, 22)}…)` : (townActive ? '3D Render running…' : `${state.townFeed.length} feed Shorts`));
+    document.getElementById('dotTown').className = `led ${townToday.length ? 'green' : (townActive ? 'amber' : (state.townFeed.length ? 'amber' : 'red'))}`;
 
     const peakSched = document.getElementById('schedPeakBadge');
     peakSched.textContent = peakToday.length ? 'Published Today' : (peakActive ? 'Running…' : (v.peakRepo ? '7:30 PM IST' : 'Not set'));
@@ -659,23 +783,38 @@
 
     document.getElementById('combinedFeed').innerHTML = combined.length
       ? combined.slice(0, 14).map((x) => renderVideoItem(x, m.layoutMode === 'dual')).join('')
-      : '<div class="empty-state">Add your YouTube Channel ID or sign in with Google in Settings to load videos.</div>';
+      : '<div class="empty-state">Add your YouTube Channel ID or sign in with Google in Vault to load videos.</div>';
 
     document.getElementById('peakHeroStats').innerHTML = primaryFeed.length
-      ? `<strong>${fmtNum(peakTotal)}</strong> feed views • Best: <strong>${fmtNum(peakMax)}</strong> views`
-      : 'Configure your Clips Repo & Channel ID in Settings.';
+      ? `<strong>${fmtNum(peakTotal)}</strong> feed views • Best: <strong>${fmtNum(peakMax)}</strong>`
+      : 'Configure your Clips Repo & Channel ID in Vault.';
     document.getElementById('peakFeedCount').textContent = `${primaryFeed.length} videos`;
     document.getElementById('peakFeed').innerHTML = primaryFeed.length ? primaryFeed.map((x) => renderVideoItem(x, false)).join('') : '<div class="empty-state">No uploads loaded</div>';
     document.getElementById('peakRunsList').innerHTML = state.peakRuns.length ? state.peakRuns.slice(0, 6).map((r) => renderRunItem(v.peakRepo, r)).join('') : '<div class="empty-state">No runs loaded</div>';
-    document.getElementById('peakStudioBtn').onclick = () => v.peakCid ? app.openExternal(`https://studio.youtube.com/channel/${v.peakCid}`) : toast('Set Channel ID in Settings');
+    document.getElementById('peakStudioBtn').onclick = () => v.peakCid ? app.openExternal(`https://studio.youtube.com/channel/${v.peakCid}`) : toast('Set Channel ID in Vault');
+
+    const srvCard = document.getElementById('serverJobsCard');
+    if (v.serverUrl && state.serverJobs.length) {
+      srvCard.classList.remove('hidden');
+      document.getElementById('serverJobsList').innerHTML = state.serverJobs.slice(0, 5).map((j) => `
+        <div class="run-item">
+          <div>
+            <div class="run-title">${esc(j.title || j.source || 'PeakCut Job')}</div>
+            <div class="run-sub">${esc(j.status || 'queued')} • ${(j.clips || []).length} clips</div>
+          </div>
+          <span class="badge ${j.status === 'done' ? 'ok' : (j.status === 'error' ? 'fail' : 'run')}">${esc(j.status || 'queued')}</span>
+        </div>`).join('');
+    } else {
+      srvCard.classList.add('hidden');
+    }
 
     document.getElementById('townHeroStats').innerHTML = state.townFeed.length
-      ? `<strong>${fmtNum(townTotal)}</strong> total views across <strong>${state.townFeed.length}</strong> Shorts`
-      : 'Configure your 3D Stories Repo & Channel ID in Settings.';
+      ? `<strong>${fmtNum(townTotal)}</strong> total views • <strong>${state.townFeed.length}</strong> Shorts`
+      : 'Configure your 3D Stories Repo & Channel ID in Vault.';
     document.getElementById('townFeedCount').textContent = `${state.townFeed.length} Shorts`;
     document.getElementById('townFeed').innerHTML = state.townFeed.length ? state.townFeed.map((x) => renderVideoItem(x, false)).join('') : '<div class="empty-state">No uploads loaded</div>';
     document.getElementById('townRunsList').innerHTML = state.townRuns.length ? state.townRuns.slice(0, 6).map((r) => renderRunItem(v.townRepo, r)).join('') : '<div class="empty-state">No runs loaded</div>';
-    document.getElementById('townStudioBtn').onclick = () => v.townCid ? app.openExternal(`https://studio.youtube.com/channel/${v.townCid}`) : toast('Set Channel ID in Settings');
+    document.getElementById('townStudioBtn').onclick = () => v.townCid ? app.openExternal(`https://studio.youtube.com/channel/${v.townCid}`) : toast('Set Channel ID in Vault');
 
     const storySel = document.getElementById('townStorySelect');
     const prevVal = storySel.value;
@@ -693,7 +832,7 @@
           const badge = idx === 0 ? '<span class="badge ok">Queue #1 Next</span>' : (idx > 0 ? `<span class="badge run">Queue #${idx + 1}</span>` : '<span class="badge">Library</span>');
           return `<div class="story-item" onclick="app.inspectStory('${esc(s)}')"><div><div class="story-slug">${esc(s)}</div><div class="story-sub">Tap to inspect story.json or render</div></div>${badge}</div>`;
         }).join('')
-      : '<div class="empty-state">Configure your 3D Stories repo in Settings</div>';
+      : '<div class="empty-state">Configure your 3D Stories repo in Vault</div>';
 
     renderOAuthHealth(v);
   }
@@ -701,7 +840,7 @@
   function renderOAuthHealth(v) {
     const box = document.getElementById('oauthHealthBox');
     if (!v.ghToken || (!v.peakRepo && !v.townRepo)) {
-      box.innerHTML = '<div class="empty-state">Add your GitHub token &amp; repos in Settings to track OAuth secret ages.</div>';
+      box.innerHTML = '<div class="empty-state">Add your GitHub token &amp; repos in Vault to track OAuth secret ages.</div>';
       return;
     }
     const checkList = [];
@@ -718,8 +857,8 @@
 
   async function dispatchWorkflow(repo, workflowFile, inputs) {
     const v = state.activeVault;
-    if (!repo) { toast('Set your GitHub repo in Settings first'); app.switchTab('settings'); return; }
-    if (!v?.ghToken) { showBanner('Add your GitHub PAT in Settings to trigger cloud workflows.', false); app.switchTab('settings'); return; }
+    if (!repo) { toast('Set your GitHub repo in Vault first'); app.switchTab('settings'); return; }
+    if (!v?.ghToken) { showBanner('Add your GitHub PAT in Vault to trigger cloud workflows.', false); app.switchTab('settings'); return; }
     const res = await nativeFetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflowFile}/dispatches`, {
       method: 'POST',
       headers: ghHeaders(v, { 'Content-Type': 'application/json' }),
@@ -732,6 +871,56 @@
     } else {
       showBanner(`Dispatch failed: ${ghErrMsg(res)}`, false);
     }
+  }
+
+  async function runDirectAiPrompt(promptText) {
+    const v = state.activeVault;
+    if (!v) return { ok: false, error: 'Unlock a workspace first.' };
+    const pv = AI_PROVIDERS.find((p) => p.id === (v.aiProvider || 'gemini')) || AI_PROVIDERS[0];
+    const key = (v.aiKey || '').trim();
+    const model = (v.aiModels || pv.defModel || 'gemini-2.5-flash').split(',')[0].trim();
+    const base = (v.aiBaseUrl || pv.base || '').replace(/\/+$/, '');
+    if (!key && pv.id !== 'ollama' && pv.id !== 'lmstudio') {
+      return { ok: false, error: `Enter your ${pv.name} API key in Styles & AI tab first.` };
+    }
+    if (pv.kind === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await nativeFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] }),
+      });
+      if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+      try {
+        const j = JSON.parse(res.body);
+        const text = j.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return text ? { ok: true, text } : { ok: false, error: 'Empty Gemini response' };
+      } catch (e) { return { ok: false, error: e.message }; }
+    }
+    if (pv.kind === 'anthropic') {
+      const res = await nativeFetch(`${base}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model, max_tokens: 900, messages: [{ role: 'user', content: promptText }] }),
+      });
+      if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+      try {
+        const j = JSON.parse(res.body);
+        return { ok: true, text: j.content?.[0]?.text || '' };
+      } catch (e) { return { ok: false, error: e.message }; }
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (key) headers.Authorization = `Bearer ${key}`;
+    const res = await nativeFetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: promptText }] }),
+    });
+    if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+    try {
+      const j = JSON.parse(res.body);
+      return { ok: true, text: j.choices?.[0]?.message?.content || '' };
+    } catch (e) { return { ok: false, error: e.message }; }
   }
 
   function openModal(title, sub, bodyHtml, footHtml = '', protectScreen = false) {
@@ -748,6 +937,7 @@
     state.activeVault = emptyVault(vault);
     document.getElementById('authGate').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
+    applyAccountThemeAndLayout();
     app.switchTab('overview');
     app.refreshAll();
   }
@@ -783,14 +973,16 @@
       }
       bridgeSaveVault(m, v, '');
       applyAccountThemeAndLayout();
-      toast(`Connected ${primaryCh.title || u.email} to ${pending.slot}!`);
+      toast(`Connected ${primaryCh.title || u.email || 'YouTube'}!`);
+      app.refreshAll();
       return;
     }
 
-    const uid = 'google_' + (u.id || u.email || Date.now());
-    const displayName = (primaryCh.title || u.name || 'Creator') + ' Studio';
+    const uid = 'g_' + (u.sub || u.email || Date.now());
     const existing = state.profiles.find((p) => p.uid === uid);
-    let baseVault = emptyVault();
+    const displayName = u.name || primaryCh.title || 'Google Creator';
+
+    let baseVault = emptyVault({ displayName });
     if (existing && !existing.hasPin) {
       const uRes = bridgeUnlockVault(uid, '');
       if (uRes.ok && uRes.vault) baseVault = emptyVault(uRes.vault);
@@ -802,7 +994,8 @@
       name: u.name || primaryCh.title || 'Google Creator',
       email: u.email || '',
       avatarUrl: u.picture || primaryCh.thumb || '',
-      accent: existing?.accent || 'violet',
+      accent: existing?.accent || 'tangerine',
+      uiMode: existing?.uiMode || 'light',
       layoutMode: existing?.layoutMode || (baseVault.peakRepo || baseVault.townRepo ? 'dual' : 'youtube'),
       hasPin: existing?.hasPin || false,
     };
@@ -823,7 +1016,7 @@
         'Unlock Existing Protected Account',
         meta.email,
         `<div class="form-row"><label>Enter your Passcode to sync Google login</label><input id="pinCheckInput" type="password" inputmode="numeric" autofocus /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.finishLockedGoogleSync('${esc(uid)}')">Unlock &amp; Sync</button>`,
+        `<button class="primary-btn" onclick="app.finishLockedGoogleSync('${esc(uid)}')">Unlock &amp; Sync</button>`,
         true
       );
       state._pendingSync = { meta, nextVault };
@@ -845,12 +1038,300 @@
       state.shieldPreferred = !state.shieldPreferred;
       setShield(state.activeTab === 'settings' && state.shieldPreferred);
       updateShieldUi();
-      toast(state.shieldPreferred ? 'Screen Shield enabled' : 'Screen Shield disabled for Settings');
+      toast(state.shieldPreferred ? 'Screen Shield enabled' : 'Screen Shield disabled for Vault');
+    },
+
+    setClipsSubtab(sub) {
+      state.clipsSubtab = sub;
+      document.getElementById('clipsPillWf').classList.toggle('on', sub === 'workflows');
+      document.getElementById('clipsPillStreamers').classList.toggle('on', sub === 'streamers');
+      document.getElementById('clipsSubWorkflows').classList.toggle('hidden', sub !== 'workflows');
+      document.getElementById('clipsSubStreamers').classList.toggle('hidden', sub !== 'streamers');
+    },
+
+    setTownSubtab(sub) {
+      state.townSubtab = sub;
+      document.getElementById('townPillQueue').classList.toggle('on', sub === 'queue');
+      document.getElementById('townPillWriter').classList.toggle('on', sub === 'writer');
+      document.getElementById('townSubQueue').classList.toggle('hidden', sub !== 'queue');
+      document.getElementById('townSubWriter').classList.toggle('hidden', sub !== 'writer');
+    },
+
+    async makeClipsFromComposer() {
+      const v = state.activeVault;
+      if (!v) return;
+      const url = (document.getElementById('quickUrlInput')?.value || '').trim();
+      const style = document.getElementById('quickStyleSelect')?.value || 'classic';
+      const len = document.getElementById('quickLenSelect')?.value || '12-18';
+      const lang = document.getElementById('quickLangSelect')?.value || 'en';
+
+      v.captionStyle = { ...(v.captionStyle || {}), preset: style };
+      if (state.activeMeta) bridgeSaveVault(state.activeMeta, v, '');
+
+      if (v.serverUrl) {
+        if (!url) { toast('Paste a YouTube, Twitch, or Kick video URL first'); return; }
+        const srv = v.serverUrl.replace(/\/+$/, '');
+        const headers = { 'Content-Type': 'application/json' };
+        if (v.serverToken) headers.Authorization = v.serverToken.startsWith('Bearer ') ? v.serverToken : `Bearer ${v.serverToken}`;
+        const res = await nativeFetch(`${srv}/api/jobs`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ url, style, lang, duration: len }),
+        });
+        if (res.ok) {
+          toast('Sent to PeakCut Server!');
+          showBanner(`Queued on PeakCut Server: ${url}`, true);
+          document.getElementById('quickUrlInput').value = '';
+          app.refreshServerStatus();
+          return;
+        }
+        toast(`Server returned HTTP ${res.status} — falling back to GitHub Cloud`);
+      }
+
+      if (len === 'long') {
+        if (v.peakRepo) dispatchWorkflow(v.peakRepo, 'viral-long.yml', {});
+        else { toast('Set your Clips GitHub Repo or PeakCut Server URL in Vault'); app.switchTab('settings'); }
+        return;
+      }
+
+      if (v.peakRepo) {
+        dispatchWorkflow(v.peakRepo, 'viral-shorts.yml', { mode: 'auto', target_day: '' });
+      } else {
+        toast('Set your Clips GitHub Repo or PeakCut Server URL in Vault');
+        app.switchTab('settings');
+      }
+    },
+
+    filterStreamers(cat) {
+      state.streamerCat = cat;
+      document.querySelectorAll('#streamerFilterRow .filter-chip').forEach((c) => {
+        c.classList.toggle('on', c.getAttribute('data-cat') === cat);
+      });
+      renderStreamersList();
+    },
+
+    addCustomStreamer() {
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      if (!m || !v) return;
+      const inp = document.getElementById('addStreamerInput');
+      const login = (inp?.value || '').trim().replace(/^@/, '').toLowerCase();
+      if (!login) { toast('Enter a username'); return; }
+      v.customStreamers = v.customStreamers || [];
+      if (!v.customStreamers.some((x) => x.login === login)) {
+        v.customStreamers.unshift({ login, plat: 'twitch' });
+        bridgeSaveVault(m, v, '');
+      }
+      inp.value = '';
+      renderStreamersList();
+      toast(`Tracking ${login}`);
+    },
+
+    removeCustomStreamer(login) {
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      if (!m || !v) return;
+      v.customStreamers = (v.customStreamers || []).filter((x) => x.login !== login);
+      bridgeSaveVault(m, v, '');
+      renderStreamersList();
+    },
+
+    clipStreamerUrl(url, login) {
+      app.switchTab('overview');
+      const qi = document.getElementById('quickUrlInput');
+      if (qi) qi.value = url;
+      toast(`Loaded ${login} in Quick Composer — tap Make Clips Now!`);
+    },
+
+    async checkStreamersLive() {
+      const btn = document.getElementById('checkLiveBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+      try {
+        const v = state.activeVault;
+        const custom = v?.customStreamers || [];
+        const all = [...custom, ...BUILTIN_STREAMERS].slice(0, 12);
+        await Promise.all(all.map(async (s) => {
+          if (s.plat === 'kick') {
+            const res = await nativeFetch(`https://kick.com/api/v2/channels/${encodeURIComponent(s.login)}`);
+            if (res.ok) {
+              try { state.liveStatusMap[s.login] = Boolean(JSON.parse(res.body)?.livestream); } catch {}
+            }
+          } else if (s.plat === 'twitch') {
+            const res = await nativeFetch('https://gql.twitch.tv/gql', {
+              method: 'POST',
+              headers: { 'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko', 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query: `query{user(login:"${s.login}"){stream{id}}}` }),
+            });
+            if (res.ok) {
+              try { state.liveStatusMap[s.login] = Boolean(JSON.parse(res.body)?.data?.user?.stream); } catch {}
+            }
+          }
+        }));
+        renderStreamersList();
+        toast('Updated live streamer statuses!');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Check Live'; }
+      }
+    },
+
+    onStylePresetChange() {
+      app.updateCaptionPreview();
+    },
+
+    updateCaptionPreview() {
+      const presetKey = document.getElementById('capPresetSelect')?.value || 'classic';
+      const p = CAP_PRESETS[presetKey] || CAP_PRESETS.classic;
+      const per = parseInt(document.getElementById('capPerLine')?.value || String(p.per), 10);
+      const upper = (document.getElementById('capUpper')?.value || '1') === '1';
+
+      document.getElementById('activeStyleBadge').textContent = p.label;
+      const box = document.getElementById('capPreviewText');
+      if (!box) return;
+      box.style.fontSize = `${p.size}px`;
+      box.style.color = p.color;
+      box.style.background = p.bg;
+      box.style.padding = p.bg === 'transparent' ? '0' : '6px 12px';
+      box.style.borderRadius = '8px';
+      box.style.textShadow = p.shadow;
+
+      const sampleWords = per <= 1 ? ['INSANE'] : (per <= 2 ? ['NO', 'WAY'] : (per >= 5 ? ['Wait', 'what', 'did', 'he', 'do?!'] : ['NO', 'WAY', 'BRO!']));
+      const hiIdx = Math.min(1, sampleWords.length - 1);
+      box.innerHTML = sampleWords.map((w, i) => {
+        const txt = upper ? w.toUpperCase() : w;
+        return i === hiIdx ? `<span style="color:${p.hi}">${esc(txt)}</span>` : esc(txt);
+      }).join(' ');
+    },
+
+    onAiProviderChanged() {
+      const pvId = document.getElementById('aiProviderSelect')?.value || 'gemini';
+      const pv = AI_PROVIDERS.find((x) => x.id === pvId) || AI_PROVIDERS[0];
+      const modelInp = document.getElementById('aiModelsInput');
+      const baseInp = document.getElementById('aiBaseUrlInput');
+      if (modelInp && pv.defModel) modelInp.value = pv.defModel;
+      if (baseInp) baseInp.value = pv.base || '';
+    },
+
+    openAiProviderKeyUrl() {
+      const pvId = document.getElementById('aiProviderSelect')?.value || 'gemini';
+      const pv = AI_PROVIDERS.find((x) => x.id === pvId);
+      if (pv?.keyUrl) window.app.openExternal(pv.keyUrl);
+      else toast('No external key URL for local/custom provider');
+    },
+
+    async testAndDiscoverModels() {
+      const pvId = document.getElementById('aiProviderSelect')?.value || 'gemini';
+      const pv = AI_PROVIDERS.find((x) => x.id === pvId) || AI_PROVIDERS[0];
+      const key = (document.getElementById('studioAiKeyInput')?.value || '').trim();
+      const base = (document.getElementById('aiBaseUrlInput')?.value || pv.base || '').replace(/\/+$/, '');
+      const badge = document.getElementById('aiTestBadge');
+      const out = document.getElementById('aiModelsOut');
+      const btn = document.getElementById('testAiBtn');
+      if (!key && pv.id !== 'ollama' && pv.id !== 'lmstudio') {
+        toast(`Paste your ${pv.name} API key first`);
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
+      try {
+        let res;
+        if (pv.kind === 'gemini') {
+          res = await nativeFetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+        } else if (pv.kind === 'anthropic') {
+          res = await nativeFetch(`${base}/models`, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } });
+        } else {
+          const headers = key ? { Authorization: `Bearer ${key}` } : {};
+          res = await nativeFetch(`${base}/models`, { headers });
+        }
+        out.classList.remove('hidden');
+        if (!res.ok) {
+          badge.className = 'badge fail';
+          badge.textContent = `HTTP ${res.status}`;
+          out.innerHTML = `<span class="log-err">Error testing ${esc(pv.name)}: ${esc(ghErrMsg(res))}</span>`;
+          return;
+        }
+        const parsed = JSON.parse(res.body || '{}');
+        const list = (parsed.models || parsed.data || [])
+          .map((m) => String(m.name || m.id || '').replace(/^models\//, ''))
+          .filter(Boolean)
+          .slice(0, 15);
+        badge.className = 'badge ok';
+        badge.textContent = `Verified (${list.length})`;
+        out.innerHTML = `<span class="log-hi">✓ Connected to ${esc(pv.name)}</span>\nAvailable models:\n${list.map((x) => '• ' + esc(x)).join('\n')}`;
+      } catch (e) {
+        badge.className = 'badge fail';
+        badge.textContent = 'Failed';
+        out.classList.remove('hidden');
+        out.innerHTML = `<span class="log-err">${esc(e.message)}</span>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔍 Test Key & Models'; }
+      }
+    },
+
+    saveStudioPrefs() {
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      if (!m || !v) return;
+      const newKey = (document.getElementById('studioAiKeyInput')?.value || '').trim();
+      v.aiProvider = document.getElementById('aiProviderSelect')?.value || 'gemini';
+      v.aiModels = (document.getElementById('aiModelsInput')?.value || '').trim() || 'gemini-2.5-flash';
+      v.aiBaseUrl = (document.getElementById('aiBaseUrlInput')?.value || '').trim();
+      if (newKey) v.aiKey = newKey;
+      v.captionStyle = {
+        preset: document.getElementById('capPresetSelect')?.value || 'classic',
+        per: parseInt(document.getElementById('capPerLine')?.value || '3', 10),
+        upper: (document.getElementById('capUpper')?.value || '1') === '1',
+      };
+      bridgeSaveVault(m, v, '');
+      applyAccountThemeAndLayout();
+      toast('Styles & AI config encrypted cleanly!');
+    },
+
+    async generateWithAi() {
+      const kind = document.getElementById('writerKindSelect')?.value || '3d_story';
+      const topic = (document.getElementById('writerPromptInput')?.value || '').trim();
+      const box = document.getElementById('writerResultBox');
+      const btn = document.getElementById('writerGenBtn');
+      if (!topic) { toast('Enter a topic or idea first'); return; }
+      const promptMap = {
+        '3d_story': `Write a punchy 35-second viral 9:16 3D Roblox-style animated Short outline for: "${topic}". Give: 1) Scroll-stopping 3-second hook line, 2) 7 fast action scenes (speaker + action + short spoken line), 3) Mobile YouTube Title (<=45 chars) + 3-word thumbnail text.`,
+        'clips_package': `For a viral gaming/stream clip about "${topic}", write: 3 high-CTR YouTube Shorts titles (<=45 chars), 3 uppercase thumbnail punchlines (<=3 words each), and an opening caption hook.`,
+        'ad_script': `Write an energetic 30-second vertical Reels/Shorts promo script about "${topic}" with beat-by-beat visuals and crisp spoken lines.`,
+      };
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating…'; }
+      try {
+        const res = await runDirectAiPrompt(promptMap[kind] || promptMap['3d_story']);
+        box.classList.remove('hidden');
+        box.innerHTML = res.ok
+          ? `<span class="log-hi">=== AI RESULT ===</span>\n${esc(res.text)}`
+          : `<span class="log-err">${esc(res.error)}</span>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '✨ Generate with AI'; }
+      }
+    },
+
+    async refreshServerStatus() {
+      const v = state.activeVault;
+      const srv = (document.getElementById('serverUrlInput')?.value || v?.serverUrl || '').trim().replace(/\/+$/, '');
+      if (!srv) { toast('Enter a PeakCut Server URL first'); return; }
+      const tok = (document.getElementById('serverTokenInput')?.value || v?.serverToken || '').trim();
+      const headers = {};
+      if (tok) headers.Authorization = tok.startsWith('Bearer ') ? tok : `Bearer ${tok}`;
+      const res = await nativeFetch(`${srv}/api/status`, { headers });
+      if (!res.ok) {
+        toast(`Server unreachable: HTTP ${res.status}`);
+        return;
+      }
+      try {
+        const st = JSON.parse(res.body || '{}');
+        state.serverJobs = st.jobs || [];
+        renderAll();
+        toast('PeakCut Server connected!');
+      } catch {
+        toast('Connected to PeakCut Server');
+      }
     },
 
     openFeedbackModal() {
-      const m = state.activeMeta;
-      const ver = document.getElementById('appVersionBadge')?.textContent || 'v1.6.0';
+      const ver = document.getElementById('appVersionBadge')?.textContent || 'v2.0.0';
       const body = `
         <div class="form-row">
           <label for="fbTypeSelect">Feedback Type</label>
@@ -862,26 +1343,22 @@
         </div>
         <div class="form-row">
           <label for="fbTitleInput">Short Summary</label>
-          <input id="fbTitleInput" type="text" placeholder="e.g. Support dark blue theme or OAuth bug" />
+          <input id="fbTitleInput" type="text" placeholder="e.g. Suggestion or issue summary" />
         </div>
         <div class="form-row">
           <label for="fbBodyInput">Details / Steps to Reproduce</label>
-          <textarea id="fbBodyInput" rows="4" placeholder="Describe what happened or what update you want…"></textarea>
+          <textarea id="fbBodyInput" rows="4" placeholder="Describe what happened or what you want updated…"></textarea>
         </div>
         <div class="form-row" style="margin-bottom:0">
           <label style="justify-content:flex-start;gap:8px;cursor:pointer">
             <input id="fbDiagChk" type="checkbox" checked style="width:auto;margin:0" />
-            <span>Attach safe app diagnostics (version, layout mode — zero secrets/tokens)</span>
+            <span>Attach safe diagnostics (version, layout mode — zero secrets/tokens)</span>
           </label>
         </div>`;
       const foot = `
         <button class="secondary-btn" onclick="app.submitFeedbackForm()">GitHub Form ↗</button>
-        <button class="primary-btn btn-purple-solid" id="fbSendApiBtn" onclick="app.submitFeedbackApi()">Send In-App</button>`;
-      openModal('Feedback & Bug Report', `Send directly to ClipForge Studio (${ver})`, body, foot, false);
-      if (!m) {
-        const apiBtn = document.getElementById('fbSendApiBtn');
-        if (apiBtn) apiBtn.title = 'Uses GitHub Token if signed in; otherwise opens GitHub Form';
-      }
+        <button class="primary-btn" id="fbSendApiBtn" onclick="app.submitFeedbackApi()">Send In-App</button>`;
+      openModal('Feedback & Bug Report', `ClipForge Studio (${ver})`, body, foot, false);
     },
 
     _buildFeedbackPayload() {
@@ -890,7 +1367,7 @@
       const details = (document.getElementById('fbBodyInput')?.value || '').trim();
       const includeDiag = Boolean(document.getElementById('fbDiagChk')?.checked);
       const labelMap = { bug: 'Bug', enhancement: 'Feature Request', question: 'Feedback' };
-      const ver = document.getElementById('appVersionBadge')?.textContent || 'v1.6.0';
+      const ver = document.getElementById('appVersionBadge')?.textContent || 'v2.0.0';
       const m = state.activeMeta;
       const v = state.activeVault;
       const diag = includeDiag
@@ -983,7 +1460,7 @@
         `Unlock ${p.name}`,
         p.email || 'Passcode required to decrypt this vault',
         `<div class="form-row"><label>Enter Workspace Passcode</label><input id="pinUnlockInput" type="password" inputmode="numeric" placeholder="PIN" autofocus /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.submitUnlock('${esc(uid)}')">Unlock Vault</button>`,
+        `<button class="primary-btn" onclick="app.submitUnlock('${esc(uid)}')">Unlock Vault</button>`,
         true
       );
     },
@@ -991,8 +1468,18 @@
     submitUnlock(uid) {
       const pin = document.getElementById('pinUnlockInput')?.value || '';
       const p = state.profiles.find((x) => x.uid === uid);
+      if (!p) return;
       const res = bridgeUnlockVault(uid, pin);
-      if (!res.ok) { toast(res.error || 'Incorrect passcode'); return; }
+      if (!res.ok) {
+        toast(res.error || 'Wrong PIN');
+        if (hasBridge()) {
+          try {
+            const pInfo = JSON.parse(window.ClipForgeBridge.getAppInfo());
+            if (pInfo) document.getElementById('pinUnlockInput').value = '';
+          } catch {}
+        }
+        return;
+      }
       app.closeModal();
       enterUnlockedWorkspace(p, res.vault);
     },
@@ -1000,52 +1487,57 @@
     requestDeleteProfile(uid) {
       const p = state.profiles.find((x) => x.uid === uid);
       if (!p) return;
-      if (!p.hasPin) {
-        bridgeDeleteProfile(uid, '');
-        renderAuthGate();
-        toast('Account deleted');
-        return;
-      }
+      const pinRow = p.hasPin
+        ? `<div class="form-row"><label>Enter Passcode to confirm deletion</label><input id="pinDeleteInput" type="password" inputmode="numeric" autofocus /></div>`
+        : '';
       openModal(
         `Delete ${p.name}?`,
-        'Passcode required to remove encrypted vault',
-        `<div class="form-row"><label>Enter Passcode to Confirm Delete</label><input id="pinDeleteInput" type="password" inputmode="numeric" autofocus /></div>`,
-        `<button class="primary-btn btn-red-solid" onclick="app.submitDelete('${esc(uid)}')">Delete Account</button>`,
+        'Permanently erases all encrypted secrets for this account from device storage.',
+        pinRow,
+        `<button class="primary-btn dark" onclick="app.confirmDeleteProfile('${esc(uid)}')">Delete Permanently</button>`,
         true
       );
     },
 
-    submitDelete(uid) {
+    confirmDeleteProfile(uid) {
       const pin = document.getElementById('pinDeleteInput')?.value || '';
       const res = bridgeDeleteProfile(uid, pin);
-      if (!res.ok) { toast(res.error || 'Incorrect passcode'); return; }
+      if (!res.ok) { toast(res.error || 'Could not delete'); return; }
       app.closeModal();
       renderAuthGate();
-      toast('Encrypted vault deleted');
+      toast('Account erased cleanly');
     },
 
     copyRedirectUri() {
-      const uri = document.getElementById('redirectUriCode').textContent;
+      const uri = 'http://127.0.0.1:8765/callback';
       if (hasBridge()) window.ClipForgeBridge.copyText('Redirect URI', uri);
+      else toast(uri);
     },
 
-    startGoogleOAuth(slot = 'primary') {
-      let cid = '';
-      let csec = '';
-      if (slot === 'clips' || slot === 'town') {
-        cid = document.getElementById('wsOAuthCidInput').value.trim() || state.activeVault?.oauthClientId || '';
-        csec = document.getElementById('wsOAuthSecInput').value.trim() || state.activeVault?.oauthClientSecret || '';
-      } else {
-        cid = document.getElementById('oauthClientIdInput').value.trim() || state.activeVault?.oauthClientId || '';
-        csec = document.getElementById('oauthClientSecretInput').value.trim() || state.activeVault?.oauthClientSecret || '';
-      }
+    startGoogleLogin() {
+      if (!hasBridge()) { toast('Google Login runs inside the Android APK.'); return; }
+      const cid = document.getElementById('oauthClientIdInput').value.trim();
+      const csec = document.getElementById('oauthClientSecretInput').value.trim();
       if (!cid) {
-        const det = document.getElementById('oauthConfigDetails');
+        toast('Enter your Google OAuth Client ID under Advanced first');
+        const det = document.querySelector('.oauth-details');
         if (det) det.open = true;
-        toast('Enter your Google OAuth Client ID first');
         return;
       }
-      if (!hasBridge()) { toast('Google OAuth runs inside the Android APK.'); return; }
+      state.pendingOAuth = { slot: 'primary', clientId: cid, clientSecret: csec };
+      document.getElementById('oauthWaitingBox').classList.remove('hidden');
+      window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+    },
+
+    startGoogleOAuth(slot) {
+      if (!hasBridge()) { toast('Google Login runs inside the Android APK.'); return; }
+      const v = state.activeVault;
+      const cid = (document.getElementById('wsOAuthCidInput')?.value || v?.oauthClientId || '').trim();
+      const csec = (document.getElementById('wsOAuthSecInput')?.value || v?.oauthClientSecret || '').trim();
+      if (!cid) {
+        toast('Enter your Google OAuth Client ID above first');
+        return;
+      }
       state.pendingOAuth = { slot, clientId: cid, clientSecret: csec };
       document.getElementById('oauthWaitingBox')?.classList.remove('hidden');
       window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
@@ -1076,6 +1568,7 @@
           email,
           avatarUrl: '',
           accent,
+          uiMode: 'light',
           layoutMode,
           hasPin: Boolean(pin),
         };
@@ -1090,7 +1583,7 @@
         document.getElementById('newPinInput').value = '';
         enterUnlockedWorkspace(meta, vault);
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Create Private Workspace'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Workspace'; }
       }
     },
 
@@ -1098,9 +1591,9 @@
       openModal(
         'Import Private Setup JSON',
         'Creates an AES-256 encrypted profile strictly on this device',
-        `<div class="form-row"><label>Paste Setup JSON</label><textarea id="importJsonArea" rows="6" style="width:100%;background:#07090E;color:#E2E8F0;border:1px solid #232A3E;border-radius:10px;padding:8px;font-family:monospace;font-size:11px" placeholder='{"name":"My Studio","accent":"crimson","layoutMode":"dual","peakRepo":"owner/repo",...}'></textarea></div>
+        `<div class="form-row"><label>Paste Setup JSON</label><textarea id="importJsonArea" rows="6" style="font-family:monospace;font-size:11px" placeholder='{"name":"My Studio","accent":"tangerine","layoutMode":"dual","peakRepo":"owner/repo",...}'></textarea></div>
          <div class="form-row"><label>Protect with Passcode / PIN (optional)</label><input id="importPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN" /></div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.submitImport()">Encrypt &amp; Import</button>`,
+        `<button class="primary-btn" onclick="app.submitImport()">Encrypt &amp; Import</button>`,
         true
       );
     },
@@ -1117,7 +1610,8 @@
           name: obj.name || obj.displayName || 'Imported Studio',
           email: obj.email || 'Private Vault',
           avatarUrl: obj.avatarUrl || '',
-          accent: obj.accent || 'violet',
+          accent: obj.accent || 'tangerine',
+          uiMode: obj.uiMode || 'light',
           layoutMode: obj.layoutMode || 'dual',
           hasPin: Boolean(pin),
         };
@@ -1140,6 +1634,7 @@
         name: m.name,
         email: m.email,
         accent: m.accent,
+        uiMode: m.uiMode || 'light',
         layoutMode: m.layoutMode,
         ...v,
       }, null, 2);
@@ -1148,7 +1643,7 @@
         'Private Setup Backup',
         'Keep this JSON private — contains your credentials & repos',
         `<div class="log-box">${esc(bundle)}</div>`,
-        `<button class="primary-btn btn-purple-solid" onclick="app.copyBackupJson()">Copy JSON</button>`,
+        `<button class="primary-btn" onclick="app.copyBackupJson()">Copy JSON</button>`,
         true
       );
     },
@@ -1186,6 +1681,9 @@
 
       if (isClips) {
         if (v.aiKey) secretsMap.PEAKCUT_AI_KEY = v.aiKey;
+        if (v.aiProvider) secretsMap.PEAKCUT_AI_PROVIDER = v.aiProvider;
+        if (v.aiModels) secretsMap.PEAKCUT_AI_MODELS = v.aiModels;
+        if (v.aiBaseUrl) secretsMap.PEAKCUT_AI_BASE_URL = v.aiBaseUrl;
         const cid = v.peakCid || v.ytChannels?.[0]?.id || '';
         const rt = v.peakRt || v.refreshToken || '';
         if (cid && rt) {
@@ -1271,6 +1769,9 @@
         state.townRuns = tr;
         state.peakSecrets = ps;
         state.townSecrets = ts;
+        if (v.serverUrl) {
+          app.refreshServerStatus().catch(() => {});
+        }
         renderAll();
       } finally {
         state.refreshing = false;
@@ -1297,6 +1798,7 @@
     openStageHeroPrompt() {
       const tomorrow = istParts(new Date(Date.now() + 86400000)).dateStr;
       app.switchTab('peakcut');
+      app.setClipsSubtab('workflows');
       document.getElementById('peakModeSelect').value = 'prepare_hero';
       document.getElementById('peakTargetDay').value = tomorrow;
       toast(`Prepared for ${tomorrow} — tap Trigger!`);
@@ -1318,9 +1820,9 @@
     async inspectRun(repo, runId, runName) {
       const v = state.activeVault;
       openModal(runName || `Run #${runId}`, `${repo} • Run ${runId}`, '<div class="empty-state">Loading cloud job logs…</div>');
-      const foot = `<button class="primary-btn btn-purple-solid" onclick="app.openExternal('https://github.com/${esc(repo)}/actions/runs/${runId}')">Open Run on GitHub ↗</button>`;
+      const foot = `<button class="primary-btn" onclick="app.openExternal('https://github.com/${esc(repo)}/actions/runs/${runId}')">Open Run on GitHub ↗</button>`;
       if (!v?.ghToken) {
-        openModal(runName, repo, '<p class="help-text">Add your GitHub token in Settings to inspect live job logs directly inside the app.</p>', foot);
+        openModal(runName, repo, '<p class="help-text">Add your GitHub token in Vault to inspect live job logs inside the app.</p>', foot);
         return;
       }
       const jobsRes = await nativeFetch(`https://api.github.com/repos/${repo}/actions/runs/${runId}/jobs`, { headers: ghHeaders(v) });
@@ -1348,9 +1850,9 @@
       if (!data) { openModal(slug, 'Raw', `<div class="log-box">${esc(res.body.slice(0, 4000))}</div>`); return; }
       const ytTitle = data.youtube?.title || data.title || slug;
       const hook = data.hook || data.beats?.[0]?.narration || '';
-      const beats = (data.beats || data.scenes || []).map((b, i) => `<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><strong>#${i + 1}</strong> ${esc(b.narration || b.line || b.text || JSON.stringify(b))}</div>`).join('');
-      const body = `<div style="margin-bottom:8px"><strong>Title:</strong> ${esc(ytTitle)}</div>${hook ? `<div style="margin-bottom:10px;color:#67E8F9"><strong>Hook:</strong> ${esc(hook)}</div>` : ''}<div class="log-box" style="white-space:normal">${beats}</div>`;
-      const foot = `<button class="secondary-btn" onclick="app.dispatchTownShorts('test_render','${esc(slug)}','0.67');app.closeModal()">Test Render</button><button class="primary-btn btn-cyan-solid" onclick="app.dispatchTownShorts('auto','${esc(slug)}','0.67');app.closeModal()">Render &amp; Upload</button>`;
+      const beats = (data.beats || data.scenes || []).map((b, i) => `<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><strong>#${i + 1}</strong> ${esc(b.narration || b.line || b.text || JSON.stringify(b))}</div>`).join('');
+      const body = `<div style="margin-bottom:8px"><strong>Title:</strong> ${esc(ytTitle)}</div>${hook ? `<div style="margin-bottom:10px;color:var(--brand-deep)"><strong>Hook:</strong> ${esc(hook)}</div>` : ''}<div class="log-box" style="white-space:normal">${beats}</div>`;
+      const foot = `<button class="secondary-btn" onclick="app.dispatchTownShorts('test_render','${esc(slug)}','0.67');app.closeModal()">Test Render</button><button class="primary-btn cyan" onclick="app.dispatchTownShorts('auto','${esc(slug)}','0.67');app.closeModal()">Render &amp; Upload</button>`;
       openModal(slug, `Theme: ${data.theme || data.world || '3D Town'}`, body, foot);
     },
 
@@ -1369,6 +1871,7 @@
       if (btn && !silent) { btn.disabled = true; btn.textContent = 'Encrypting…'; }
       try {
         const newPin = document.getElementById('wsPinInput').value.trim();
+        m.uiMode = document.getElementById('wsUiModeSelect').value;
         m.layoutMode = document.getElementById('wsLayoutSelect').value;
         m.accent = document.getElementById('wsAccentSelect').value;
 
@@ -1378,11 +1881,14 @@
           resolveChannelInput(document.getElementById('townCidInput').value),
         ]);
 
+        const vaultAiKey = document.getElementById('aiKeyInput').value.trim();
         const nextVault = emptyVault({
           ...v,
           displayName: document.getElementById('wsTitleInput').value.trim() || m.name || 'ClipForge Studio',
           ghToken: document.getElementById('ghTokenInput').value.trim(),
-          aiKey: document.getElementById('aiKeyInput').value.trim(),
+          aiKey: vaultAiKey || v.aiKey,
+          serverUrl: document.getElementById('serverUrlInput').value.trim(),
+          serverToken: document.getElementById('serverTokenInput').value.trim(),
           oauthClientId: document.getElementById('wsOAuthCidInput').value.trim(),
           oauthClientSecret: document.getElementById('wsOAuthSecInput').value.trim(),
           personalCid,

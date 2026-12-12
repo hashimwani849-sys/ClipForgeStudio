@@ -6,35 +6,26 @@
   <title>ClipForge Studio</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <!-- MULTI-USER ENCRYPTED LOGIN / ACCOUNT GATE -->
+<body class="theme-tangerine">
+  <!-- ENCRYPTED MULTI-USER LOGIN GATE -->
   <div id="authGate" class="auth-gate hidden">
-    <div class="auth-inner">
-      <div class="auth-hero">
-        <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="46" height="46">
-            <defs>
-              <linearGradient id="cfAuthGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#FF3B5C"/>
-                <stop offset="55%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#06B6D4"/>
-              </linearGradient>
-            </defs>
-            <rect width="36" height="36" rx="10" fill="#131722" stroke="#262D3F" stroke-width="1.2"/>
-            <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="url(#cfAuthGrad)"/>
-            <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#fff"/>
-          </svg>
-        </div>
-        <h1>ClipForge Studio</h1>
-        <p>Hardware-encrypted multi-user creator studio. Every user has an isolated AES-256 vault, Google login &amp; custom interface.</p>
-        <div style="margin-top:8px">
-          <span class="badge ok">All Features Unlocked • Multi-Account</span>
-        </div>
+    <div class="auth-top">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="44" height="44">
+          <rect width="36" height="36" rx="10" fill="#2C221D" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>
+          <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="#FF8B33"/>
+          <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#2A1A12"/>
+        </svg>
       </div>
+      <h1>ClipForge Studio</h1>
+      <p>PeakCut Cloud Clipper + 3D Story Engine + Multi-Account AES-256 Vault</p>
+      <div class="auth-pill">All Features Unlocked • 0% Heavy RAM</div>
+    </div>
 
+    <div class="auth-inner">
       <div id="savedProfilesCard" class="card hidden">
         <div class="card-title-row">
-          <h2>Accounts on This Device</h2>
+          <h2>Workspaces on Device</h2>
           <span class="badge ok">AES-256 + PBKDF2</span>
         </div>
         <div id="savedProfilesList" class="stories-list"></div>
@@ -43,99 +34,95 @@
       <div class="card">
         <div class="card-title-row">
           <h2>Sign in with Google</h2>
-          <span class="badge ok">Per-User Vault</span>
+          <span class="badge run">Private PKCE</span>
         </div>
         <p class="help-text">
-          Connect your Google account to load your avatar, YouTube channels, live subscribers, and OAuth upload tokens into your own encrypted vault.
+          Connects your YouTube channel analytics &amp; OAuth cleanly into your own encrypted vault on this device.
         </p>
-
-        <button class="google-btn" id="googleLoginBtn" onclick="app.startGoogleOAuth('primary')">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12S6.6 21.8 12 21.8c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"/>
-            <path fill="#34A853" d="M3.2 7.3l3.2 2.3C7.3 7.5 9.5 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.5 2.2 12 2.2 8.2 2.2 4.9 4.3 3.2 7.3z"/>
-            <path fill="#FBBC05" d="M12 21.8c2.4 0 4.5-.8 6-2.2l-2.9-2.3c-.8.6-1.8 1-3.1 1-2.4 0-4.5-1.6-5.2-3.9l-3.2 2.5c1.7 3 4.9 4.9 8.4 4.9z"/>
-            <path fill="#4285F4" d="M21.6 14.5c0-.6-.1-1.1-.2-1.6H12v3.9h5.4c-.3 1.4-1.1 2.4-2.3 3.1l2.9 2.3c1.7-1.6 3.6-4.1 3.6-7.7z"/>
+        <button class="google-btn" id="googleSignInBtn" onclick="app.startGoogleLogin()">
+          <svg width="18" height="18" viewBox="0 0 48 48">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
           </svg>
-          <span>Continue with Google</span>
+          Continue with Google
         </button>
 
-        <div id="oauthWaitingBox" class="banner ok hidden" style="margin:10px 0 0">
-          <span>Waiting for Chrome sign-in to redirect back…</span>
+        <div id="oauthWaitingBox" class="card soft hidden" style="margin-top:10px">
+          <div style="font-weight:700;font-size:13px">Waiting for Google in browser…</div>
+          <p class="help-text" style="margin:4px 0 8px">Complete sign-in in Chrome to return automatically.</p>
           <button class="mini-btn" onclick="app.cancelGoogleOAuth()">Cancel</button>
         </div>
 
-        <details id="oauthConfigDetails" class="oauth-details">
-          <summary>Your Google OAuth Client Credentials (kept private in your vault)</summary>
-          <div style="padding-top:10px">
-            <p class="help-text">
-              Redirect URI for Google Cloud Console:
-              <br/><code id="redirectUriCode">http://127.0.0.1:8765/oauth/youtube/callback</code>
-              <button class="mini-btn" style="margin-left:6px" onclick="app.copyRedirectUri()">Copy</button>
-            </p>
+        <details class="oauth-details">
+          <summary>Advanced: Enter Your Google OAuth Client Credentials</summary>
+          <div style="padding-top:8px">
             <div class="form-row">
-              <label for="oauthClientIdInput">Your Google OAuth Client ID</label>
-              <input id="oauthClientIdInput" type="text" placeholder="your-client-id.apps.googleusercontent.com" />
+              <label for="oauthClientIdInput">Google OAuth Client ID</label>
+              <input id="oauthClientIdInput" type="text" placeholder="123456-abc.apps.googleusercontent.com" />
             </div>
             <div class="form-row">
-              <label for="oauthClientSecretInput">Your Client Secret</label>
+              <label for="oauthClientSecretInput">Google OAuth Client Secret (optional for PKCE)</label>
               <div class="secret-wrap">
-                <input id="oauthClientSecretInput" type="password" placeholder="GOCSPX-… (optional for PKCE)" />
+                <input id="oauthClientSecretInput" type="password" placeholder="GOCSPX-… (optional)" />
                 <button class="eye-btn" type="button" onclick="app.toggleEye('oauthClientSecretInput')">👁</button>
               </div>
             </div>
+            <p class="help-text" style="margin:0">
+              Redirect URI: <code>http://127.0.0.1:8765/callback</code>
+              <button class="mini-btn" style="margin-left:6px" onclick="app.copyRedirectUri()">Copy</button>
+            </p>
           </div>
         </details>
       </div>
 
       <div class="card">
         <div class="card-title-row">
-          <h2>Create Private Creator Profile</h2>
-          <span class="badge">PIN Protected</span>
-        </div>
-        <p class="help-text">
-          Set up your own workspace with a Passcode, custom theme, and channel IDs. Add your API keys &amp; repos inside Settings anytime.
-        </p>
-        <div class="form-row">
-          <label for="newNameInput">Your Name / Studio Title</label>
-          <input id="newNameInput" type="text" placeholder="e.g. My Creator Studio" />
+          <h2>Create Private Workspace</h2>
+          <span class="muted">Zero Tracking</span>
         </div>
         <div class="form-row">
-          <label for="newEmailInput">Email or YouTube Handle</label>
-          <input id="newEmailInput" type="text" placeholder="e.g. me@gmail.com or @MyChannel" />
+          <label for="newNameInput">Workspace / Creator Name</label>
+          <input id="newNameInput" type="text" placeholder="e.g. Alex Studio" />
         </div>
         <div class="form-row">
-          <label for="newPinInput">Passcode / PIN (locks your secrets &amp; API keys)</label>
-          <input id="newPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN (recommended)" />
+          <label for="newEmailInput">Email or @Channel (optional)</label>
+          <input id="newEmailInput" type="text" placeholder="creator@gmail.com" />
         </div>
         <div class="form-row">
-          <label for="newLayoutSelect">Interface Layout</label>
+          <label for="newPinInput">Passcode / PIN (optional)</label>
+          <input id="newPinInput" type="password" inputmode="numeric" placeholder="4+ digits for AES+PBKDF2 lock" />
+        </div>
+        <div class="form-row">
+          <label for="newLayoutSelect">Workspace Mode</label>
           <select id="newLayoutSelect">
-            <option value="dual">Dual Studio (Clips Engine + 3D Stories Engine)</option>
-            <option value="youtube">Personal YouTube Channel Dashboard</option>
-            <option value="clips">Clips Engine Studio Only</option>
-            <option value="town">3D Story Engine Studio Only</option>
+            <option value="dual">Dual Studio (PeakCut Clips + 3D Stories)</option>
+            <option value="clips">PeakCut Clips Only</option>
+            <option value="town">3D Story Engine Only</option>
+            <option value="youtube">Personal YouTube Analytics</option>
           </select>
         </div>
         <div class="form-row">
-          <label for="newAccentSelect">Personal Theme Color</label>
+          <label for="newAccentSelect">Accent Palette</label>
           <select id="newAccentSelect">
+            <option value="tangerine">PeakCut Tangerine (Minimal Default)</option>
             <option value="violet">Cosmic Violet</option>
             <option value="cyan">Cyber Cyan</option>
-            <option value="crimson">Crimson Forge</option>
-            <option value="emerald">Emerald Creator</option>
-            <option value="amber">Solar Gold</option>
+            <option value="crimson">Crimson</option>
+            <option value="emerald">Emerald</option>
           </select>
         </div>
         <div class="form-row">
-          <label for="newChannelIdInput">Your YouTube Channel ID or @handle (optional)</label>
+          <label for="newChannelIdInput">YouTube Channel ID or @handle (optional)</label>
           <input id="newChannelIdInput" type="text" placeholder="UC... or @YourChannel" />
         </div>
         <div class="btn-row">
-          <button class="primary-btn btn-purple-solid" id="createProfileBtn" onclick="app.createCustomProfile()">Create Private Workspace</button>
-          <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
+          <button class="primary-btn" id="createProfileBtn" onclick="app.createCustomProfile()">Create Workspace</button>
+          <button class="secondary-btn" onclick="app.openImportModal()">Import JSON</button>
         </div>
         <div style="margin-top:10px;text-align:center">
-          <button class="mini-btn" onclick="app.openFeedbackModal()">💬 Report Bug / Request Update</button>
+          <button class="mini-btn" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
           <button class="mini-btn" style="margin-left:6px" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
         </div>
       </div>
@@ -148,21 +135,14 @@
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 36 36" width="28" height="28">
-            <defs>
-              <linearGradient id="cfGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#FF3B5C"/>
-                <stop offset="55%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#06B6D4"/>
-              </linearGradient>
-            </defs>
-            <rect width="36" height="36" rx="10" fill="#131722" stroke="#262D3F" stroke-width="1.2"/>
-            <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="url(#cfGrad)"/>
-            <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#fff"/>
+            <rect width="36" height="36" rx="9" fill="#2C221D" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+            <path d="M11 8.5L27 18L11 27.5V8.5Z" fill="#FF8B33"/>
+            <path d="M18.2 12L14 18.2H17.4L16 24L21.5 16.8H18.1L18.2 12Z" fill="#2A1A12"/>
           </svg>
         </div>
-        <div>
+        <div style="min-width:0">
           <div class="brand-title" id="headerStudioTitle">ClipForge Studio</div>
-          <div class="brand-sub" id="clockSub">Encrypted Workspace • 0% Heavy RAM</div>
+          <div class="brand-sub" id="clockSub">PeakCut Minimal • 0% Heavy RAM</div>
         </div>
       </div>
       <div class="top-actions">
@@ -171,448 +151,663 @@
           <span class="user-chip-name" id="topUserName">Account</span>
         </button>
         <button class="icon-btn" id="feedbackTopBtn" title="Feedback / Report Bug" onclick="app.openFeedbackModal()">💬</button>
-        <button class="icon-btn" id="lockBtn" title="Lock & Switch" onclick="app.lockAndSwitchAccount()">🔒</button>
+        <button class="icon-btn" id="lockBtn" title="Switch Account" onclick="app.lockAndSwitchAccount()">🔒</button>
         <button class="icon-btn" id="refreshAllBtn" title="Refresh">↻</button>
       </div>
     </header>
 
-    <div id="tokenBanner" class="banner hidden"></div>
+    <div class="main-sheet">
+      <div id="tokenBanner" class="banner hidden"></div>
 
-    <main class="main-scroll" id="mainScroll">
-      <!-- OVERVIEW TAB -->
-      <section class="tab-panel active" id="tab-overview">
-        <div class="card profile-strip" id="activeProfileCard">
-          <div class="profile-row">
-            <div class="profile-left">
-              <div class="avatar-lg" id="profAvatarLg">C</div>
+      <main class="main-scroll" id="mainScroll">
+        <!-- HOME TAB -->
+        <section class="tab-panel active" id="tab-overview">
+          <div class="card" id="activeProfileCard">
+            <div class="profile-row">
+              <div class="profile-left">
+                <div class="avatar-lg" id="profAvatarLg">C</div>
+                <div style="min-width:0">
+                  <div class="hero-title" id="profName">Creator</div>
+                  <div class="hero-sub" id="profEmail">Encrypted Session</div>
+                  <div class="profile-tags" id="profTags"></div>
+                </div>
+              </div>
+              <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Switch</button>
+            </div>
+            <div id="profGoogleStats" class="google-stats hidden"></div>
+          </div>
+
+          <!-- PEAKCUT QUICK COMPOSER -->
+          <div class="composer" id="quickComposerCard">
+            <div class="composer-input">
+              <span style="opacity:0.55;font-size:14px">🔗</span>
+              <input id="quickUrlInput" type="url" placeholder="Paste YouTube, Twitch or Kick video link…" autocomplete="off" />
+            </div>
+            <div class="composer-chips">
+              <select class="chip-select" id="quickStyleSelect" aria-label="Caption style">
+                <option value="classic">Style: Classic Pop</option>
+                <option value="bigword">Style: Big Word</option>
+                <option value="subtitle">Style: Clean Subtitle</option>
+                <option value="boxed">Style: Boxed Minimal</option>
+                <option value="hype">Style: Gaming Hype</option>
+              </select>
+              <select class="chip-select" id="quickLenSelect" aria-label="Clip duration">
+                <option value="12-18">12–18s Short</option>
+                <option value="15-30">15–30s Short</option>
+                <option value="30-60">30–60s Deep Cut</option>
+                <option value="long">8–14m Compilation</option>
+              </select>
+              <select class="chip-select" id="quickLangSelect" aria-label="Speech language">
+                <option value="en">English</option>
+                <option value="ar">Arabic</option>
+                <option value="hi">Hindi / Roman</option>
+              </select>
+            </div>
+            <div class="btn-row" style="margin-top:10px">
+              <button class="primary-btn" onclick="app.makeClipsFromComposer()">✂ Make Clips Now</button>
+            </div>
+          </div>
+
+          <div id="setupChecklistCard" class="card hidden">
+            <div class="card-title-row">
+              <h2>Finish Setup</h2>
+              <button class="mini-btn brand" onclick="app.switchTab('settings')">Open Vault →</button>
+            </div>
+            <div class="step-chips" id="setupChipsRow"></div>
+          </div>
+
+          <div class="kpi-grid" id="overviewKpiGrid">
+            <div class="kpi-card" id="kpiCardPeak">
+              <div class="kpi-head">
+                <span class="pill pill-brand" id="kpiPeakName">Clips Channel</span>
+                <span class="led amber" id="dotPeakCut"></span>
+              </div>
+              <div class="kpi-val" id="ovPeakViews">—</div>
+              <div class="kpi-label">Feed Views • <span id="ovPeakTop">Top: —</span></div>
+              <div class="kpi-meta" id="ovPeakToday">Set Channel ID in Vault</div>
+            </div>
+
+            <div class="kpi-card" id="kpiCardTown">
+              <div class="kpi-head">
+                <span class="pill pill-cyan" id="kpiTownName">3D Stories</span>
+                <span class="led amber" id="dotTown"></span>
+              </div>
+              <div class="kpi-val" id="ovTownViews">—</div>
+              <div class="kpi-label">Feed Views • <span id="ovTownCount">— Shorts</span></div>
+              <div class="kpi-meta" id="ovTownToday">Set Channel ID in Vault</div>
+            </div>
+          </div>
+
+          <div class="card" id="goldenCard">
+            <div class="card-title-row">
+              <h2>Schedule &amp; Automation</h2>
+              <span class="muted" id="istNowLabel">--:-- IST</span>
+            </div>
+            <div class="schedule-row" id="schedPeakRow">
               <div>
-                <div class="hero-title" id="profName">Creator</div>
-                <div class="hero-sub" id="profEmail">Encrypted Session</div>
-                <div class="profile-tags" id="profTags"></div>
+                <div class="sched-name" id="schedPeakTitle">Clips Daily Short</div>
+                <div class="sched-sub">7:30 PM IST • PeakCut Auto-Clipper</div>
+              </div>
+              <span class="badge" id="schedPeakBadge">Idle</span>
+            </div>
+            <div class="schedule-row" id="schedTownRow">
+              <div>
+                <div class="sched-name" id="schedTownTitle">3D Story Short</div>
+                <div class="sched-sub">8:15 PM IST • Cloud Three.js Pipeline</div>
+              </div>
+              <span class="badge" id="schedTownBadge">Idle</span>
+            </div>
+          </div>
+
+          <div class="card" id="quickActionsCard">
+            <div class="card-title-row">
+              <h2>Quick Actions</h2>
+              <span class="muted" id="modeBadgeLabel">Workspace</span>
+            </div>
+            <div class="btn-grid" id="quickActionsGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>Recent Uploads</h2>
+              <span class="muted">Tap to open YouTube</span>
+            </div>
+            <div id="combinedFeed" class="feed-list">
+              <div class="empty-state">Add your Channel ID or sign in with Google in Vault to load videos.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CLIPS ENGINE + STREAMERS DISCOVER TAB -->
+        <section class="tab-panel" id="tab-peakcut">
+          <div class="utabs" role="tablist">
+            <button class="utab on" id="clipsPillWf" onclick="app.setClipsSubtab('workflows')">Workflows &amp; Queue</button>
+            <button class="utab" id="clipsPillStreamers" onclick="app.setClipsSubtab('streamers')">Streamers &amp; Live</button>
+          </div>
+
+          <div id="clipsSubWorkflows" style="display:flex;flex-direction:column;gap:12px">
+            <div class="card soft">
+              <div class="profile-row">
+                <div>
+                  <div class="hero-title" id="peakTabTitle">Clips Engine</div>
+                  <div class="hero-sub" id="peakHeroStats">No channel configured yet</div>
+                </div>
+                <button class="mini-btn" id="peakStudioBtn">YT Studio ↗</button>
               </div>
             </div>
-            <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Switch User</button>
-          </div>
-          <div id="profGoogleStats" class="google-stats hidden"></div>
-        </div>
 
-        <div id="setupChecklistCard" class="card hidden">
-          <div class="card-title-row">
-            <h2>Finish Your Setup</h2>
-            <button class="mini-btn" onclick="app.switchTab('settings')">Open Vault →</button>
-          </div>
-          <div class="step-chips" id="setupChipsRow"></div>
-        </div>
-
-        <div class="kpi-grid" id="overviewKpiGrid">
-          <div class="kpi-card kpi-peakcut" id="kpiCardPeak">
-            <div class="kpi-head">
-              <span class="pill pill-red" id="kpiPeakName">Clips Channel</span>
-              <span class="status-dot" id="dotPeakCut"></span>
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Run PeakCut Workflow</h2>
+                <span class="muted" id="peakRepoTag">Not set</span>
+              </div>
+              <div class="form-row">
+                <label for="peakModeSelect">Mode</label>
+                <select id="peakModeSelect">
+                  <option value="auto">auto — Hunt &amp; Publish Golden-Hour Short</option>
+                  <option value="prepare_hero">prepare_hero — Stage Million-View Hero Clip</option>
+                  <option value="prepare_only">prepare_only — Prepare Queue Only</option>
+                  <option value="publish_only">publish_only — Publish Staged Clip Now</option>
+                  <option value="long_video">long_video — Compile 8–14m Highlights</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="peakTargetDay">Target IST Date (optional, YYYY-MM-DD)</label>
+                <input id="peakTargetDay" type="text" placeholder="e.g. 2026-12-12" />
+              </div>
+              <div class="btn-row">
+                <button class="primary-btn" onclick="app.dispatchPeakCutFromForm()">Trigger viral-shorts.yml</button>
+                <button class="secondary-btn" onclick="app.dispatchPeakLong()">Long Compilation</button>
+              </div>
             </div>
-            <div class="kpi-val" id="ovPeakViews">—</div>
-            <div class="kpi-label">Feed Views • <span id="ovPeakTop">Top: —</span></div>
-            <div class="kpi-meta" id="ovPeakToday">Configure in Settings</div>
-          </div>
 
-          <div class="kpi-card kpi-town" id="kpiCardTown">
-            <div class="kpi-head">
-              <span class="pill pill-cyan" id="kpiTownName">3D Stories</span>
-              <span class="status-dot" id="dotTown"></span>
+            <div class="card hidden" id="serverJobsCard">
+              <div class="card-title-row">
+                <h2>PeakCut Server Live Jobs</h2>
+                <button class="mini-btn" onclick="app.refreshServerStatus()">Sync Server</button>
+              </div>
+              <div id="serverJobsList" class="runs-list"></div>
             </div>
-            <div class="kpi-val" id="ovTownViews">—</div>
-            <div class="kpi-label">Feed Views • <span id="ovTownCount">— Shorts</span></div>
-            <div class="kpi-meta" id="ovTownToday">Configure in Settings</div>
-          </div>
-        </div>
 
-        <div class="card" id="goldenCard">
-          <div class="card-title-row">
-            <h2>Golden-Hour Windows (IST)</h2>
-            <span class="muted" id="istNowLabel">--:-- IST</span>
-          </div>
-          <div class="schedule-row" id="schedPeakRow">
-            <div>
-              <div class="sched-name" id="schedPeakTitle">Clips Daily Short</div>
-              <div class="sched-sub">7:30 PM IST • Stream/Viral Auto-Clipper</div>
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Cloud Workflow Runs</h2>
+                <span class="muted">Tap to inspect logs</span>
+              </div>
+              <div id="peakRunsList" class="runs-list">
+                <div class="empty-state">Set your Clips Repo in Vault</div>
+              </div>
             </div>
-            <span class="badge" id="schedPeakBadge">Idle</span>
-          </div>
-          <div class="schedule-row" id="schedTownRow">
-            <div>
-              <div class="sched-name" id="schedTownTitle">3D Story Short</div>
-              <div class="sched-sub">8:15 PM IST • Cloud 3D Render Pipeline</div>
-            </div>
-            <span class="badge" id="schedTownBadge">Idle</span>
-          </div>
-        </div>
 
-        <div class="card" id="quickActionsCard">
-          <div class="card-title-row">
-            <h2>Quick Actions</h2>
-            <span class="muted" id="modeBadgeLabel">Workspace</span>
-          </div>
-          <div class="btn-grid" id="quickActionsGrid"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Your Live Video Feed</h2>
-            <span class="muted">Tap video to open YouTube</span>
-          </div>
-          <div id="combinedFeed" class="feed-list">
-            <div class="empty-state">Add your Channel ID or sign in with Google in Settings to load videos.</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- CLIPS ENGINE TAB -->
-      <section class="tab-panel" id="tab-peakcut">
-        <div class="card hero-strip hero-red">
-          <div class="hero-top">
-            <div>
-              <div class="hero-title" id="peakTabTitle">Clips Engine</div>
-              <div class="hero-sub">Cloud Auto-Clipper + Whisper + AI Workflows</div>
-            </div>
-            <button class="mini-btn" id="peakStudioBtn">YT Studio ↗</button>
-          </div>
-          <div class="hero-stats" id="peakHeroStats">No channel configured yet</div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Run Clips Workflow</h2>
-            <span class="muted" id="peakRepoTag">Not set</span>
-          </div>
-          <div class="form-row">
-            <label for="peakModeSelect">Mode</label>
-            <select id="peakModeSelect">
-              <option value="auto">auto — Clip &amp; Publish Golden-Hour Short</option>
-              <option value="prepare_hero">prepare_hero — Stage Million-View Hero Clip</option>
-              <option value="prepare_only">prepare_only — Prepare Queue Only</option>
-              <option value="publish_only">publish_only — Publish Staged Clip Now</option>
-              <option value="long_video">long_video — Compile Long Video</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="peakTargetDay">Target IST Date (optional, YYYY-MM-DD)</label>
-            <input id="peakTargetDay" type="text" placeholder="e.g. 2026-12-12" />
-          </div>
-          <div class="btn-row">
-            <button class="primary-btn btn-red-solid" onclick="app.dispatchPeakCutFromForm()">Trigger viral-shorts.yml</button>
-            <button class="secondary-btn" onclick="app.dispatchPeakLong()">Long Compilation</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Clips Cloud Runs</h2>
-            <span class="muted">Tap to view logs</span>
-          </div>
-          <div id="peakRunsList" class="runs-list">
-            <div class="empty-state">Set your Clips Repo in Settings</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Your Clips Videos</h2>
-            <span class="muted" id="peakFeedCount"></span>
-          </div>
-          <div id="peakFeed" class="feed-list"></div>
-        </div>
-      </section>
-
-      <!-- 3D STORY ENGINE TAB -->
-      <section class="tab-panel" id="tab-town">
-        <div class="card hero-strip hero-cyan">
-          <div class="hero-top">
-            <div>
-              <div class="hero-title" id="townTabTitle">3D Story Engine</div>
-              <div class="hero-sub">Cloud Three.js 3D Renderer + Kokoro TTS + Auto Queue</div>
-            </div>
-            <button class="mini-btn" id="townStudioBtn">YT Studio ↗</button>
-          </div>
-          <div class="hero-stats" id="townHeroStats">No channel configured yet</div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Render &amp; Publish 3D Short</h2>
-            <span class="muted" id="townRepoTag">Not set</span>
-          </div>
-          <div class="form-row">
-            <label for="townModeSelect">Mode</label>
-            <select id="townModeSelect">
-              <option value="auto">auto — Render 3D &amp; Upload Short</option>
-              <option value="test_render">test_render — Render Preview Only (No Upload)</option>
-              <option value="preview_drafts">preview_drafts — Preview Draft Stories</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="townStorySelect">Story (leave Auto for Queue Order)</label>
-            <select id="townStorySelect">
-              <option value="">Auto Queue Next Story</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="townScaleSelect">Quality / Resolution</label>
-            <select id="townScaleSelect">
-              <option value="0.67">0.67 — Fast HD + FXAA (~12–15 min)</option>
-              <option value="1.0">1.0 — Full 1080x1920 (~25 min)</option>
-            </select>
-          </div>
-          <button class="primary-btn btn-cyan-solid" onclick="app.dispatchTownFromForm()">Trigger town-shorts.yml</button>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Approved Stories Queue (<span id="storyCountBadge">0</span>)</h2>
-            <span class="muted">Tap to inspect script</span>
-          </div>
-          <div id="storiesList" class="stories-list">
-            <div class="empty-state">Set your 3D Stories Repo in Settings</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>3D Render Cloud Runs</h2>
-            <span class="muted">Tap to view logs</span>
-          </div>
-          <div id="townRunsList" class="runs-list">
-            <div class="empty-state">Set your 3D Stories Repo in Settings</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>3D Channel Uploads</h2>
-            <span class="muted" id="townFeedCount"></span>
-          </div>
-          <div id="townFeed" class="feed-list"></div>
-        </div>
-      </section>
-
-      <!-- SETTINGS, API KEYS & SECRET SYNC TAB -->
-      <section class="tab-panel" id="tab-settings">
-        <div class="shield-bar">
-          <span id="shieldBarText">🛡 Screen Shield Active — Screenshots blocked</span>
-          <div style="display:flex;gap:6px;align-items:center">
-            <button class="mini-btn" id="shieldToggleBtn" onclick="app.toggleUserShield()">Toggle</button>
-            <span id="pinStatusBadge">No PIN</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Workspace &amp; Security</h2>
-            <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Switch</button>
-          </div>
-          <div class="form-row">
-            <label for="wsTitleInput">Studio Display Name</label>
-            <input id="wsTitleInput" type="text" placeholder="My Studio" />
-          </div>
-          <div class="form-row">
-            <label for="wsLayoutSelect">Interface Layout</label>
-            <select id="wsLayoutSelect">
-              <option value="dual">Dual Studio (Clips Engine + 3D Stories)</option>
-              <option value="youtube">Personal YouTube Channel Focus</option>
-              <option value="clips">Clips Engine Only</option>
-              <option value="town">3D Story Engine Only</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="wsAccentSelect">Personal Theme Color</label>
-            <select id="wsAccentSelect">
-              <option value="violet">Cosmic Violet</option>
-              <option value="cyan">Cyber Cyan</option>
-              <option value="crimson">Crimson Forge</option>
-              <option value="emerald">Emerald Creator</option>
-              <option value="amber">Solar Gold</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="wsPinInput">New Passcode / PIN (blank keeps current PIN)</label>
-            <input id="wsPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN (auto-locks after 3m)" />
-          </div>
-          <div class="btn-row">
-            <button class="secondary-btn" onclick="app.removeMyPin()">Remove PIN</button>
-            <button class="secondary-btn" onclick="app.exportMyConfig()">Export Backup</button>
-            <button class="secondary-btn" onclick="app.openImportModal()">Import Setup</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Your API Keys &amp; Credentials</h2>
-            <span class="badge" id="ghAuthBadge">Read-Only</span>
-          </div>
-          <div class="form-row">
-            <label for="ghTokenInput">
-              <span>GitHub PAT (repo + workflow)</span>
-              <button class="mini-btn" type="button" onclick="app.openExternal('https://github.com/settings/tokens/new?scopes=repo,workflow&description=ClipForgeStudio')">Get Token ↗</button>
-            </label>
-            <div class="secret-wrap">
-              <input id="ghTokenInput" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
-              <button class="eye-btn" type="button" onclick="app.toggleEye('ghTokenInput')">👁</button>
-            </div>
-          </div>
-          <div class="form-row">
-            <label for="aiKeyInput">
-              <span>Gemini AI API Key (PEAKCUT_AI_KEY)</span>
-              <button class="mini-btn" type="button" onclick="app.openExternal('https://aistudio.google.com/apikey')">Get Key ↗</button>
-            </label>
-            <div class="secret-wrap">
-              <input id="aiKeyInput" type="password" placeholder="AIza…" autocomplete="off" />
-              <button class="eye-btn" type="button" onclick="app.toggleEye('aiKeyInput')">👁</button>
-            </div>
-          </div>
-          <div class="form-row">
-            <label for="wsOAuthCidInput">Google OAuth Client ID (per-user)</label>
-            <input id="wsOAuthCidInput" type="text" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
-          </div>
-          <div class="form-row">
-            <label for="wsOAuthSecInput">Google OAuth Client Secret (per-user)</label>
-            <div class="secret-wrap">
-              <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
-              <button class="eye-btn" type="button" onclick="app.toggleEye('wsOAuthSecInput')">👁</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Channels &amp; Cloud Repositories</h2>
-            <span class="muted">Private to you</span>
-          </div>
-          <div class="form-row">
-            <label for="personalCidInput">Personal YouTube Channel ID</label>
-            <input id="personalCidInput" type="text" placeholder="UC…" />
-          </div>
-          <div class="form-row">
-            <label for="peakLabelInput">Clips Channel Label</label>
-            <input id="peakLabelInput" type="text" placeholder="e.g. Clips Channel" />
-          </div>
-          <div class="form-row">
-            <label for="peakRepoInput">Clips GitHub Repo (owner/repo)</label>
-            <input id="peakRepoInput" type="text" placeholder="owner/clips-repo" />
-          </div>
-          <div class="form-row">
-            <label for="peakCidInput">Clips YouTube Channel ID</label>
-            <input id="peakCidInput" type="text" placeholder="UC..." />
-          </div>
-          <div class="form-row">
-            <label for="peakRtInput">
-              <span>Clips YouTube OAuth Refresh Token</span>
-              <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('clips')">Connect Google</button>
-            </label>
-            <div class="secret-wrap">
-              <input id="peakRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
-              <button class="eye-btn" type="button" onclick="app.toggleEye('peakRtInput')">👁</button>
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Published Clips</h2>
+                <span class="muted" id="peakFeedCount"></span>
+              </div>
+              <div id="peakFeed" class="feed-list"></div>
             </div>
           </div>
 
-          <hr style="border:none;border-top:1px solid rgba(255,255,255,0.06);margin:14px 0"/>
+          <div id="clipsSubStreamers" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Streamers &amp; Discover</h2>
+                <button class="mini-btn brand" id="checkLiveBtn" onclick="app.checkStreamersLive()">Check Live</button>
+              </div>
+              <div class="streamer-chips" id="streamerFilterRow">
+                <button class="filter-chip on" data-cat="all" onclick="app.filterStreamers('all')">All</button>
+                <button class="filter-chip" data-cat="vtuber" onclick="app.filterStreamers('vtuber')">VTubers</button>
+                <button class="filter-chip" data-cat="variety" onclick="app.filterStreamers('variety')">Variety / IRL</button>
+                <button class="filter-chip" data-cat="fps" onclick="app.filterStreamers('fps')">FPS / Competitive</button>
+                <button class="filter-chip" data-cat="custom" onclick="app.filterStreamers('custom')">Saved</button>
+              </div>
+              <div class="secret-wrap" style="margin-bottom:10px">
+                <input id="addStreamerInput" type="text" placeholder="Add Twitch or Kick username (e.g. caseoh_)" style="background:var(--muted);border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;font-size:12.5px" />
+                <button class="mini-btn brand" style="height:36px" onclick="app.addCustomStreamer()">+ Track</button>
+              </div>
+              <div id="streamersList" class="stories-list"></div>
+            </div>
+          </div>
+        </section>
 
-          <div class="form-row">
-            <label for="townLabelInput">3D Stories Channel Label</label>
-            <input id="townLabelInput" type="text" placeholder="e.g. 3D Stories" />
+        <!-- 3D STORY ENGINE + AI WRITER TAB -->
+        <section class="tab-panel" id="tab-town">
+          <div class="utabs" role="tablist">
+            <button class="utab on" id="townPillQueue" onclick="app.setTownSubtab('queue')">Render &amp; Queue</button>
+            <button class="utab" id="townPillWriter" onclick="app.setTownSubtab('writer')">AI Hook &amp; Script Writer</button>
           </div>
-          <div class="form-row">
-            <label for="townRepoInput">3D Stories GitHub Repo (owner/repo)</label>
-            <input id="townRepoInput" type="text" placeholder="owner/3d-shorts-repo" />
-          </div>
-          <div class="form-row">
-            <label for="townCidInput">3D Stories YouTube Channel ID</label>
-            <input id="townCidInput" type="text" placeholder="UC..." />
-          </div>
-          <div class="form-row">
-            <label for="townRtInput">
-              <span>3D Stories YouTube OAuth Refresh Token</span>
-              <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('town')">Connect Google</button>
-            </label>
-            <div class="secret-wrap">
-              <input id="townRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
-              <button class="eye-btn" type="button" onclick="app.toggleEye('townRtInput')">👁</button>
+
+          <div id="townSubQueue" style="display:flex;flex-direction:column;gap:12px">
+            <div class="card soft">
+              <div class="profile-row">
+                <div>
+                  <div class="hero-title" id="townTabTitle">3D Story Engine</div>
+                  <div class="hero-sub" id="townHeroStats">No channel configured yet</div>
+                </div>
+                <button class="mini-btn" id="townStudioBtn">YT Studio ↗</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Render &amp; Publish 3D Short</h2>
+                <span class="muted" id="townRepoTag">Not set</span>
+              </div>
+              <div class="form-row">
+                <label for="townModeSelect">Mode</label>
+                <select id="townModeSelect">
+                  <option value="auto">auto — Render 3D &amp; Upload Short</option>
+                  <option value="test_render">test_render — Render Preview Only (No Upload)</option>
+                  <option value="preview_drafts">preview_drafts — Preview Draft Stories</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="townStorySelect">Story (leave Auto for Queue)</label>
+                <select id="townStorySelect">
+                  <option value="">Auto Queue Next Story</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="townScaleSelect">Resolution / Quality</label>
+                <select id="townScaleSelect">
+                  <option value="0.67">0.67 — Fast HD (~12–15 min)</option>
+                  <option value="1.0">1.0 — Full 1080x1920 (~25 min)</option>
+                </select>
+              </div>
+              <button class="primary-btn cyan" onclick="app.dispatchTownFromForm()">Trigger town-shorts.yml</button>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h2>Stories Queue (<span id="storyCountBadge">0</span>)</h2>
+                <span class="muted">Tap to inspect script</span>
+              </div>
+              <div id="storiesList" class="stories-list">
+                <div class="empty-state">Set your 3D Stories Repo in Vault</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h2>3D Render Runs</h2>
+                <span class="muted">Tap to view logs</span>
+              </div>
+              <div id="townRunsList" class="runs-list">
+                <div class="empty-state">Set your 3D Stories Repo in Vault</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h2>3D Channel Uploads</h2>
+                <span class="muted" id="townFeedCount"></span>
+              </div>
+              <div id="townFeed" class="feed-list"></div>
             </div>
           </div>
 
-          <div class="btn-row">
-            <button class="primary-btn btn-purple-solid" id="saveSettingsBtn" onclick="app.saveSettings()">Encrypt &amp; Save Vault</button>
+          <div id="townSubWriter" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+            <div class="card">
+              <div class="card-title-row">
+                <h2>AI Hook &amp; Story Idea Writer</h2>
+                <span class="badge run" id="writerProviderBadge">AI Ready</span>
+              </div>
+              <p class="help-text">Uses your active PeakCut / ClipForge AI provider key directly from your encrypted vault.</p>
+              <div class="form-row">
+                <label for="writerKindSelect">Format</label>
+                <select id="writerKindSelect">
+                  <option value="3d_story">3D Town Story Beat Script + Viral Hook</option>
+                  <option value="clips_package">Clips Title + 3-Word Thumbnail Text + Hook</option>
+                  <option value="ad_script">30s App Promo / Reels Script</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="writerPromptInput">Topic or Idea</label>
+                <textarea id="writerPromptInput" rows="3" placeholder="e.g. Everyone in town wakes up with a countdown above their head showing how many lies they can tell today"></textarea>
+              </div>
+              <div class="btn-row">
+                <button class="primary-btn" id="writerGenBtn" onclick="app.generateWithAi()">✨ Generate with AI</button>
+              </div>
+              <div id="writerResultBox" class="log-box hidden" style="margin-top:10px"></div>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="card-title-row">
-            <h2>1-Tap Sync Secrets to GitHub</h2>
-            <span class="badge ok">Libsodium Sealed</span>
+        <!-- STYLES & 17 AI PROVIDERS TAB (ORIGINAL PEAKCUT STUDIO CORE) -->
+        <section class="tab-panel" id="tab-studio">
+          <div class="card">
+            <div class="card-title-row">
+              <h2>Caption Style Preview</h2>
+              <span class="badge ok" id="activeStyleBadge">Classic Pop</span>
+            </div>
+            <div class="cap-stage" id="capStage">
+              <span class="cap-stage-tag">9:16 PREVIEW</span>
+              <div class="cap-text" id="capPreviewText">NO <span id="capPreviewHi">WAY</span> BRO</div>
+            </div>
+            <div class="form-row">
+              <label for="capPresetSelect">PeakCut Built-In Preset</label>
+              <select id="capPresetSelect" onchange="app.onStylePresetChange()">
+                <option value="classic">Classic Pop — Bold white + yellow highlight</option>
+                <option value="bigword">Big Word — Punchy single large word</option>
+                <option value="subtitle">Clean Subtitle — Crisp readable lines</option>
+                <option value="boxed">Boxed Minimal — Dark pill backing</option>
+                <option value="hype">Gaming Hype — Neon cyan/amber accent</option>
+              </select>
+            </div>
+            <div class="kpi-grid" style="margin-bottom:10px">
+              <div class="form-row" style="margin:0">
+                <label for="capPerLine">Words / Line</label>
+                <select id="capPerLine" onchange="app.updateCaptionPreview()">
+                  <option value="1">1 word</option>
+                  <option value="2">2 words</option>
+                  <option value="3" selected>3 words</option>
+                  <option value="5">5 words</option>
+                </select>
+              </div>
+              <div class="form-row" style="margin:0">
+                <label for="capUpper">Case</label>
+                <select id="capUpper" onchange="app.updateCaptionPreview()">
+                  <option value="1">ALL CAPS</option>
+                  <option value="0">Normal Case</option>
+                </select>
+              </div>
+            </div>
+            <button class="primary-btn" onclick="app.saveStudioPrefs()">Save Style &amp; AI Settings</button>
           </div>
-          <p class="help-text">
-            Encrypts your keys on-device with Libsodium (<code>crypto_box_seal</code>) and pushes them directly to your GitHub repo secrets so cloud workflows work automatically.
-          </p>
-          <div class="btn-row">
-            <button class="primary-btn btn-green-solid" onclick="app.syncRepoSecrets('clips')">Sync Clips Repo Secrets</button>
-            <button class="primary-btn btn-cyan-solid" onclick="app.syncRepoSecrets('town')">Sync 3D Repo Secrets</button>
-          </div>
-        </div>
 
-        <div class="card">
-          <div class="card-title-row">
-            <h2>YouTube OAuth 7-Day Health</h2>
-            <span class="muted">Secret age tracker</span>
+          <div class="card">
+            <div class="card-title-row">
+              <h2>AI Service (17 Providers)</h2>
+              <span class="badge" id="aiTestBadge">Not Tested</span>
+            </div>
+            <p class="help-text">
+              Supports Google Gemini, OpenAI, Grok, Groq, OpenRouter, Claude, DeepSeek, Mistral, Ollama &amp; custom OpenAI-compatible endpoints.
+            </p>
+            <div class="form-row">
+              <label for="aiProviderSelect">
+                <span>AI Provider</span>
+                <button class="mini-btn" type="button" id="aiGetKeyLinkBtn" onclick="app.openAiProviderKeyUrl()">Get Key ↗</button>
+              </label>
+              <select id="aiProviderSelect" onchange="app.onAiProviderChanged()"></select>
+            </div>
+            <div class="form-row">
+              <label for="aiModelsInput">Primary Model (comma-separated fallbacks)</label>
+              <input id="aiModelsInput" type="text" placeholder="gemini-2.5-flash" />
+            </div>
+            <div class="form-row" id="aiBaseUrlRow">
+              <label for="aiBaseUrlInput">Base URL (for Custom / Ollama / Override)</label>
+              <input id="aiBaseUrlInput" type="url" placeholder="https://..." />
+            </div>
+            <div class="form-row">
+              <label for="studioAiKeyInput">AI API Key</label>
+              <div class="secret-wrap">
+                <input id="studioAiKeyInput" type="password" placeholder="Paste API key…" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('studioAiKeyInput')">👁</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="secondary-btn" id="testAiBtn" onclick="app.testAndDiscoverModels()">🔍 Test Key &amp; Models</button>
+              <button class="primary-btn" onclick="app.saveStudioPrefs()">Save AI Config</button>
+            </div>
+            <div id="aiModelsOut" class="log-box hidden" style="margin-top:10px"></div>
           </div>
-          <div id="oauthHealthBox" class="health-list">
-            <div class="empty-state">Add your GitHub token &amp; repos above to track secret ages.</div>
-          </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="card-title-row">
-            <h2>Feedback, Bugs &amp; App Updates</h2>
-            <span class="badge ok" id="appVersionBadge">v1.8.0</span>
+        <!-- VAULT / SETTINGS TAB -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="shield-bar">
+            <span id="shieldBarText">🛡 Screen Shield Active — Screenshots blocked</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="mini-btn" id="shieldToggleBtn" onclick="app.toggleUserShield()">Turn Off</button>
+              <span id="pinStatusBadge">No PIN</span>
+            </div>
           </div>
-          <p class="help-text">
-            Found a bug or want a new feature? Send feedback directly to the developer or check GitHub Releases for the latest APK.
-          </p>
-          <div class="btn-row">
-            <button class="primary-btn btn-purple-solid" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
-            <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
-          </div>
-          <div class="muted" id="appVersionLabel" style="margin-top:8px">v1.8.0 • AES-256 + PBKDF2 + Libsodium</div>
-        </div>
-      </section>
-    </main>
 
-    <nav class="bottom-nav" id="bottomNav">
-      <button class="nav-item active" data-tab="overview" onclick="app.switchTab('overview')">
-        <span class="nav-ico">◈</span>
-        <span class="nav-txt">Overview</span>
-      </button>
-      <button class="nav-item" id="navPeakBtn" data-tab="peakcut" onclick="app.switchTab('peakcut')">
-        <span class="nav-ico">⚡</span>
-        <span class="nav-txt">Clips</span>
-      </button>
-      <button class="nav-item" id="navTownBtn" data-tab="town" onclick="app.switchTab('town')">
-        <span class="nav-ico">🏙</span>
-        <span class="nav-txt">3D Stories</span>
-      </button>
-      <button class="nav-item" data-tab="settings" onclick="app.switchTab('settings')">
-        <span class="nav-ico">⚙</span>
-        <span class="nav-txt">Settings</span>
-      </button>
-    </nav>
+          <div class="card">
+            <div class="card-title-row">
+              <h2>Workspace &amp; Minimal UI</h2>
+              <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Switch</button>
+            </div>
+            <div class="form-row">
+              <label for="wsTitleInput">Studio Display Name</label>
+              <input id="wsTitleInput" type="text" placeholder="My Studio" />
+            </div>
+            <div class="kpi-grid">
+              <div class="form-row">
+                <label for="wsUiModeSelect">Surface Theme</label>
+                <select id="wsUiModeSelect">
+                  <option value="light">PeakCut Light (Minimal)</option>
+                  <option value="dark">Espresso Dark</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="wsAccentSelect">Accent</label>
+                <select id="wsAccentSelect">
+                  <option value="tangerine">Tangerine</option>
+                  <option value="violet">Violet</option>
+                  <option value="cyan">Cyan</option>
+                  <option value="crimson">Crimson</option>
+                  <option value="emerald">Emerald</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="wsLayoutSelect">Workspace Layout</label>
+              <select id="wsLayoutSelect">
+                <option value="dual">Dual Studio (Clips + 3D Stories)</option>
+                <option value="clips">PeakCut Clips Only</option>
+                <option value="town">3D Story Engine Only</option>
+                <option value="youtube">Personal YouTube Analytics</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="wsPinInput">New Passcode / PIN (blank keeps current PIN)</label>
+              <input id="wsPinInput" type="password" inputmode="numeric" placeholder="4+ digit PIN" />
+            </div>
+            <div class="btn-row">
+              <button class="secondary-btn" onclick="app.removeMyPin()">Remove PIN</button>
+              <button class="secondary-btn" onclick="app.exportMyConfig()">Export JSON</button>
+              <button class="secondary-btn" onclick="app.openImportModal()">Import JSON</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>PeakCut Server Bridge (Optional)</h2>
+              <span class="badge" id="serverBridgeBadge">Cloud Actions Mode</span>
+            </div>
+            <p class="help-text">
+              Leave blank to run 100% via GitHub Actions (0% phone RAM). Or connect your self-hosted PeakCut Docker / Railway / PC server URL.
+            </p>
+            <div class="form-row">
+              <label for="serverUrlInput">PeakCut Server URL</label>
+              <input id="serverUrlInput" type="url" placeholder="https://peakcut.example.com or http://127.0.0.1:8765" />
+            </div>
+            <div class="form-row">
+              <label for="serverTokenInput">Server Session / Bearer Token (optional)</label>
+              <div class="secret-wrap">
+                <input id="serverTokenInput" type="password" placeholder="Optional cookie or Bearer token" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('serverTokenInput')">👁</button>
+              </div>
+            </div>
+            <button class="secondary-btn" onclick="app.refreshServerStatus()">Test PeakCut Server Connection</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>API Keys &amp; Google OAuth</h2>
+              <span class="badge" id="ghAuthBadge">Read-Only</span>
+            </div>
+            <div class="form-row">
+              <label for="ghTokenInput">
+                <span>GitHub PAT (repo + workflow)</span>
+                <button class="mini-btn" type="button" onclick="app.openExternal('https://github.com/settings/tokens/new?scopes=repo,workflow&description=ClipForgeStudio')">Get Token ↗</button>
+              </label>
+              <div class="secret-wrap">
+                <input id="ghTokenInput" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('ghTokenInput')">👁</button>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="aiKeyInput">
+                <span>Active AI Key (synced to repo)</span>
+                <button class="mini-btn" type="button" onclick="app.switchTab('studio')">Provider Setup →</button>
+              </label>
+              <div class="secret-wrap">
+                <input id="aiKeyInput" type="password" placeholder="AIza… or sk-…" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('aiKeyInput')">👁</button>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="wsOAuthCidInput">Google OAuth Client ID</label>
+              <input id="wsOAuthCidInput" type="text" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
+            </div>
+            <div class="form-row">
+              <label for="wsOAuthSecInput">Google OAuth Client Secret</label>
+              <div class="secret-wrap">
+                <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('wsOAuthSecInput')">👁</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>Channels &amp; Cloud Repos</h2>
+              <span class="muted">Encrypted on device</span>
+            </div>
+            <div class="form-row">
+              <label for="personalCidInput">Personal YouTube Channel ID</label>
+              <input id="personalCidInput" type="text" placeholder="UC…" />
+            </div>
+            <div class="form-row">
+              <label for="peakLabelInput">Clips Channel Label</label>
+              <input id="peakLabelInput" type="text" placeholder="e.g. Clips Channel" />
+            </div>
+            <div class="form-row">
+              <label for="peakRepoInput">Clips GitHub Repo (owner/repo)</label>
+              <input id="peakRepoInput" type="text" placeholder="owner/peakcut-repo" />
+            </div>
+            <div class="form-row">
+              <label for="peakCidInput">Clips YouTube Channel ID</label>
+              <input id="peakCidInput" type="text" placeholder="UC..." />
+            </div>
+            <div class="form-row">
+              <label for="peakRtInput">
+                <span>Clips YouTube OAuth Refresh Token</span>
+                <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('clips')">Connect Google</button>
+              </label>
+              <div class="secret-wrap">
+                <input id="peakRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('peakRtInput')">👁</button>
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--line);margin:12px 0"/>
+
+            <div class="form-row">
+              <label for="townLabelInput">3D Stories Channel Label</label>
+              <input id="townLabelInput" type="text" placeholder="e.g. 3D Stories" />
+            </div>
+            <div class="form-row">
+              <label for="townRepoInput">3D Stories GitHub Repo (owner/repo)</label>
+              <input id="townRepoInput" type="text" placeholder="owner/3d-shorts-repo" />
+            </div>
+            <div class="form-row">
+              <label for="townCidInput">3D Stories YouTube Channel ID</label>
+              <input id="townCidInput" type="text" placeholder="UC..." />
+            </div>
+            <div class="form-row">
+              <label for="townRtInput">
+                <span>3D Stories YouTube OAuth Refresh Token</span>
+                <button class="mini-btn" type="button" onclick="app.startGoogleOAuth('town')">Connect Google</button>
+              </label>
+              <div class="secret-wrap">
+                <input id="townRtInput" type="password" placeholder="Auto-filled on Google Connect" autocomplete="off" />
+                <button class="eye-btn" type="button" onclick="app.toggleEye('townRtInput')">👁</button>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button class="primary-btn" id="saveSettingsBtn" onclick="app.saveSettings()">Encrypt &amp; Save Vault</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>1-Tap Sync Secrets to GitHub</h2>
+              <span class="badge ok">Libsodium Sealed</span>
+            </div>
+            <p class="help-text">
+              Seals OAuth tokens + AI Provider + Model + Key with Libsodium (<code>crypto_box_seal</code>) directly into your GitHub repo secrets.
+            </p>
+            <div class="btn-row">
+              <button class="primary-btn good" onclick="app.syncRepoSecrets('clips')">Sync Clips Secrets</button>
+              <button class="primary-btn cyan" onclick="app.syncRepoSecrets('town')">Sync 3D Secrets</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>YouTube OAuth 7-Day Health</h2>
+              <span class="muted">Secret age tracker</span>
+            </div>
+            <div id="oauthHealthBox" class="health-list">
+              <div class="empty-state">Add your GitHub token &amp; repos above to track secret ages.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>Feedback, Bugs &amp; Updates</h2>
+              <span class="badge ok" id="appVersionBadge">v2.0.0</span>
+            </div>
+            <p class="help-text">
+              ClipForge Studio + PeakCut Minimal Edition. Report issues or check GitHub Releases for the latest build.
+            </p>
+            <div class="btn-row">
+              <button class="primary-btn dark" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
+              <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
+            </div>
+            <div class="muted" id="appVersionLabel" style="margin-top:8px">v2.0.0 • PeakCut Minimal + AES-256 + Libsodium</div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" id="bottomNav">
+        <button class="nav-item active" data-tab="overview" onclick="app.switchTab('overview')">
+          <span class="nav-ico">⌂</span>
+          <span class="nav-txt">Home</span>
+        </button>
+        <button class="nav-item" id="navPeakBtn" data-tab="peakcut" onclick="app.switchTab('peakcut')">
+          <span class="nav-ico">✂</span>
+          <span class="nav-txt">Clips</span>
+        </button>
+        <button class="nav-item" id="navTownBtn" data-tab="town" onclick="app.switchTab('town')">
+          <span class="nav-ico">❖</span>
+          <span class="nav-txt">3D Studio</span>
+        </button>
+        <button class="nav-item" id="navStudioBtn" data-tab="studio" onclick="app.switchTab('studio')">
+          <span class="nav-ico">✦</span>
+          <span class="nav-txt">Styles &amp; AI</span>
+        </button>
+        <button class="nav-item" data-tab="settings" onclick="app.switchTab('settings')">
+          <span class="nav-ico">⚙</span>
+          <span class="nav-txt">Vault</span>
+        </button>
+      </nav>
+    </div>
   </div>
 
-  <!-- MODAL FOR PASSCODE / LOGS / STORY SCRIPT / IMPORT-EXPORT -->
+  <!-- MODAL -->
   <div id="modalOverlay" class="modal-overlay hidden" onclick="app.closeModal(event)">
-    <div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-card" onclick="event.stopPropagation()">
       <div class="modal-head">
         <div>
-          <div class="modal-title" id="modalTitle">Details</div>
+          <div class="modal-title" id="modalTitle">Modal</div>
           <div class="modal-sub" id="modalSub"></div>
         </div>
-        <button class="icon-btn" onclick="app.closeModal()">✕</button>
+        <button class="mini-btn" onclick="app.closeModal()">✕</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-foot" id="modalFoot"></div>

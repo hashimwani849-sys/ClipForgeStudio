@@ -92,7 +92,7 @@ class MainActivity : Activity() {
 
         try {
             val root = FrameLayout(this)
-            root.setBackgroundColor(Color.parseColor("#07090E"))
+            root.setBackgroundColor(Color.parseColor("#1E1612"))
 
             root.setOnApplyWindowInsetsListener { v, insets ->
                 try {
@@ -114,7 +114,7 @@ class MainActivity : Activity() {
 
             val wv = WebView(this)
             webView = wv
-            wv.setBackgroundColor(Color.parseColor("#07090E"))
+            wv.setBackgroundColor(Color.parseColor("#1E1612"))
             wv.overScrollMode = View.OVER_SCROLL_NEVER
 
             val ws = wv.settings
@@ -374,7 +374,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "1.8.0")
+                .put("version", "2.0.0")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
