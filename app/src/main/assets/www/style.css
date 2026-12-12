@@ -36,6 +36,21 @@
   --r-sm: 8px;
 }
 
+body.mode-dark {
+  --bg: #15100D;
+  --surface: #1E1612;
+  --muted: #271E19;
+  --muted-2: #322620;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  --text: #F4EEEA;
+  --dim: #B5A79E;
+  --faint: #84756D;
+  --good-soft: rgba(15, 138, 87, 0.18);
+  --bad-soft: rgba(211, 52, 63, 0.18);
+  --warn-soft: rgba(255, 139, 51, 0.16);
+}
+
 body.theme-tangerine {
   --brand: #FF8B33; --brand-press: #F27A1F; --brand-ink: #2A1A12;
   --brand-soft: #FFF2E8; --brand-line: #FFD9BC; --brand-deep: #A9480A;
@@ -57,21 +72,14 @@ body.theme-emerald {
   --brand-soft: #E6F6EE; --brand-line: #A7F3D0; --brand-deep: #065F46;
 }
 
-body.mode-dark {
-  --bg: #15100D;
-  --surface: #1E1612;
-  --muted: #271E19;
-  --muted-2: #322620;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.14);
-  --text: #F4EEEA;
-  --dim: #B5A79E;
-  --faint: #84756D;
-  --good-soft: rgba(15, 138, 87, 0.18);
-  --bad-soft: rgba(211, 52, 63, 0.18);
-  --warn-soft: rgba(255, 139, 51, 0.16);
-  --brand-soft: rgba(255, 139, 51, 0.15);
-  --brand-line: rgba(255, 139, 51, 0.35);
+body.mode-dark.theme-tangerine,
+body.mode-dark.theme-violet,
+body.mode-dark.theme-cyan,
+body.mode-dark.theme-crimson,
+body.mode-dark.theme-emerald {
+  --brand-soft: color-mix(in srgb, var(--brand) 18%, transparent);
+  --brand-line: color-mix(in srgb, var(--brand) 38%, transparent);
+  --brand-deep: var(--brand);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -109,7 +117,7 @@ svg.ico { width: 16px; height: 16px; flex: none; fill: currentColor; }
 .auth-pill {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
   padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
-  background: rgba(255, 139, 51, 0.16); color: #FFB27A;
+  background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--brand);
 }
 .auth-inner { max-width: 480px; margin: -12px auto 0; padding: 0 14px; display: flex; flex-direction: column; gap: 12px; }
 
@@ -132,6 +140,7 @@ svg.ico { width: 16px; height: 16px; flex: none; fill: currentColor; }
   padding: 10px 14px;
   background: var(--frame);
   color: var(--frame-text);
+  border-bottom: 2px solid color-mix(in srgb, var(--brand) 65%, transparent);
   flex-shrink: 0;
 }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }

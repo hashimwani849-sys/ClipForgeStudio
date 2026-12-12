@@ -120,6 +120,7 @@ class MainActivity : Activity() {
             val ws = wv.settings
             ws.javaScriptEnabled = true
             ws.domStorageEnabled = false
+            ws.cacheMode = WebSettings.LOAD_NO_CACHE
             ws.allowFileAccess = false
             ws.setGeolocationEnabled(false)
             @Suppress("DEPRECATION")
@@ -151,7 +152,14 @@ class MainActivity : Activity() {
                                 assetPath.endsWith(".png") -> "image/png"
                                 else -> "application/octet-stream"
                             }
-                            WebResourceResponse(mime, "UTF-8", stream)
+                            WebResourceResponse(
+                                mime,
+                                "UTF-8",
+                                200,
+                                "OK",
+                                mapOf("Cache-Control" to "no-store, no-cache, must-revalidate"),
+                                stream
+                            )
                         } catch (_: Throwable) {
                             WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                         }
@@ -178,8 +186,8 @@ class MainActivity : Activity() {
 
             root.post {
                 try {
-                    window.statusBarColor = Color.parseColor("#07090E")
-                    window.navigationBarColor = Color.parseColor("#07090E")
+                    window.statusBarColor = Color.parseColor("#1E1612")
+                    window.navigationBarColor = Color.parseColor("#1E1612")
                     @Suppress("DEPRECATION")
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                         window.decorView.systemUiVisibility = 0
@@ -202,7 +210,7 @@ class MainActivity : Activity() {
     private fun showCrashFallback(t: Throwable) {
         try {
             val scroll = ScrollView(this)
-            scroll.setBackgroundColor(Color.parseColor("#07090E"))
+            scroll.setBackgroundColor(Color.parseColor("#1E1612"))
             val tv = TextView(this)
             tv.setTextColor(Color.parseColor("#FDA4AF"))
             tv.setPadding(36, 64, 36, 64)
@@ -374,7 +382,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.0.0")
+                .put("version", "2.1.0")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -402,7 +410,8 @@ class MainActivity : Activity() {
                         .put("name", p.optString("name"))
                         .put("email", p.optString("email"))
                         .put("avatarUrl", p.optString("avatarUrl"))
-                        .put("accent", p.optString("accent", "violet"))
+                        .put("accent", p.optString("accent", "tangerine"))
+                        .put("uiMode", p.optString("uiMode", "light"))
                         .put("layoutMode", p.optString("layoutMode", "dual"))
                         .put("authType", p.optString("authType", "profile"))
                         .put("hasPin", p.optBoolean("hasPin", false))
@@ -441,7 +450,8 @@ class MainActivity : Activity() {
                 entry.put("name", meta.optString("name", "Creator"))
                 entry.put("email", meta.optString("email", ""))
                 entry.put("avatarUrl", meta.optString("avatarUrl", ""))
-                entry.put("accent", meta.optString("accent", "violet"))
+                entry.put("accent", meta.optString("accent", "tangerine"))
+                entry.put("uiMode", meta.optString("uiMode", "light"))
                 entry.put("layoutMode", meta.optString("layoutMode", "dual"))
                 entry.put("authType", meta.optString("authType", "profile"))
 
@@ -483,6 +493,7 @@ class MainActivity : Activity() {
                     .put("hasPin", unlockedHasPin)
                     .put("layoutMode", entry.optString("layoutMode"))
                     .put("accent", entry.optString("accent"))
+                    .put("uiMode", entry.optString("uiMode"))
                     .toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("error", e.message ?: "Save failed").toString()
@@ -689,7 +700,7 @@ class MainActivity : Activity() {
             executor.execute {
                 closeOAuthSocket()
                 val usePort = if (port in 1024..65535) port else 8765
-                val redirectUri = "http://127.0.0.1:$usePort/oauth/youtube/callback"
+                val redirectUri = "http://127.0.0.1:$usePort/callback"
                 val stateBytes = ByteArray(18)
                 SecureRandom().nextBytes(stateBytes)
                 val expectedState = Base64.encodeToString(stateBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -950,7 +961,7 @@ class MainActivity : Activity() {
         }
 
         private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String) {
-            val html = """<!doctype html><html><body style="background:#07090E;color:#F2F5FA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #232A3E;border-radius:16px"><h2>$title</h2><p style="color:#94A3B8">$msg</p></body></html>"""
+            val html = """<!doctype html><html><body style="background:#1E1612;color:#F4EEEA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #3A2E27;border-radius:16px"><h2>$title</h2><p style="color:#A99A91">$msg</p></body></html>"""
             val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
             val statusTxt = if (status == 200) "OK" else "Error"
             val resp = "HTTP/1.1 $status $statusTxt\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bodyBytes.size}\r\nConnection: close\r\n\r\n"
@@ -979,7 +990,7 @@ class MainActivity : Activity() {
             connectTimeout = 15000
             readTimeout = 25000
             instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "ClipForgeStudio-Android/1.5.0")
+            setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.1.0")
             val keys = headers.keys()
             while (keys.hasNext()) {
                 val k = keys.next()

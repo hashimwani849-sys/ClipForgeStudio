@@ -105,7 +105,7 @@
         </div>
         <div class="form-row">
           <label for="newAccentSelect">Accent Palette</label>
-          <select id="newAccentSelect">
+          <select id="newAccentSelect" onchange="app.previewAuthAccent()">
             <option value="tangerine">PeakCut Tangerine (Minimal Default)</option>
             <option value="violet">Cosmic Violet</option>
             <option value="cyan">Cyber Cyan</option>
@@ -566,7 +566,7 @@
           <div class="card">
             <div class="card-title-row">
               <h2>Workspace &amp; Minimal UI</h2>
-              <button class="mini-btn" onclick="app.lockAndSwitchAccount()">Lock &amp; Switch</button>
+              <button class="mini-btn brand" onclick="app.onQuickWorkspaceChange(true)">Apply</button>
             </div>
             <div class="form-row">
               <label for="wsTitleInput">Studio Display Name</label>
@@ -575,14 +575,14 @@
             <div class="kpi-grid">
               <div class="form-row">
                 <label for="wsUiModeSelect">Surface Theme</label>
-                <select id="wsUiModeSelect">
+                <select id="wsUiModeSelect" onchange="app.onQuickWorkspaceChange()">
                   <option value="light">PeakCut Light (Minimal)</option>
                   <option value="dark">Espresso Dark</option>
                 </select>
               </div>
               <div class="form-row">
                 <label for="wsAccentSelect">Accent</label>
-                <select id="wsAccentSelect">
+                <select id="wsAccentSelect" onchange="app.onQuickWorkspaceChange()">
                   <option value="tangerine">Tangerine</option>
                   <option value="violet">Violet</option>
                   <option value="cyan">Cyan</option>
@@ -593,7 +593,7 @@
             </div>
             <div class="form-row">
               <label for="wsLayoutSelect">Workspace Layout</label>
-              <select id="wsLayoutSelect">
+              <select id="wsLayoutSelect" onchange="app.onQuickWorkspaceChange()">
                 <option value="dual">Dual Studio (Clips + 3D Stories)</option>
                 <option value="clips">PeakCut Clips Only</option>
                 <option value="town">3D Story Engine Only</option>
@@ -760,7 +760,7 @@
           <div class="card">
             <div class="card-title-row">
               <h2>Feedback, Bugs &amp; Updates</h2>
-              <span class="badge ok" id="appVersionBadge">v2.0.0</span>
+              <span class="badge ok" id="appVersionBadge">v2.1.0</span>
             </div>
             <p class="help-text">
               ClipForge Studio + PeakCut Minimal Edition. Report issues or check GitHub Releases for the latest build.
@@ -769,7 +769,7 @@
               <button class="primary-btn dark" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
               <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
             </div>
-            <div class="muted" id="appVersionLabel" style="margin-top:8px">v2.0.0 • PeakCut Minimal + AES-256 + Libsodium</div>
+            <div class="muted" id="appVersionLabel" style="margin-top:8px">v2.1.0 • PeakCut Minimal + AES-256 + Libsodium</div>
           </div>
         </section>
       </main>

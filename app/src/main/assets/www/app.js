@@ -1514,19 +1514,114 @@
       else toast(uri);
     },
 
+    previewAuthAccent() {
+      const acc = document.getElementById('newAccentSelect')?.value || 'tangerine';
+      document.body.className = `theme-${acc} mode-light`;
+    },
+
+    onQuickWorkspaceChange(explicit = false) {
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      if (!m || !v) return;
+      const title = document.getElementById('wsTitleInput')?.value.trim();
+      if (title) v.displayName = title;
+      m.uiMode = document.getElementById('wsUiModeSelect')?.value || 'light';
+      m.accent = document.getElementById('wsAccentSelect')?.value || 'tangerine';
+      m.layoutMode = document.getElementById('wsLayoutSelect')?.value || 'dual';
+      bridgeSaveVault(m, v, '');
+      applyAccountThemeAndLayout();
+      if (explicit) toast('Appearance & workspace saved!');
+      else toast(`Applied: ${m.uiMode} • ${m.accent} • ${m.layoutMode}`);
+    },
+
     startGoogleLogin() {
-      if (!hasBridge()) { toast('Google Login runs inside the Android APK.'); return; }
-      const cid = document.getElementById('oauthClientIdInput').value.trim();
-      const csec = document.getElementById('oauthClientSecretInput').value.trim();
-      if (!cid) {
-        toast('Enter your Google OAuth Client ID under Advanced first');
-        const det = document.querySelector('.oauth-details');
-        if (det) det.open = true;
+      const cid = (document.getElementById('oauthClientIdInput')?.value || '').trim();
+      const csec = (document.getElementById('oauthClientSecretInput')?.value || '').trim();
+      if (cid) {
+        if (!hasBridge()) { toast('Google OAuth runs inside the Android APK.'); return; }
+        state.pendingOAuth = { slot: 'primary', clientId: cid, clientSecret: csec };
+        document.getElementById('oauthWaitingBox').classList.remove('hidden');
+        window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
         return;
       }
-      state.pendingOAuth = { slot: 'primary', clientId: cid, clientSecret: csec };
-      document.getElementById('oauthWaitingBox').classList.remove('hidden');
-      window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+      const body = `
+        <p class="help-text" style="margin-top:0">Sign in quickly with your Google email to create your private AES-256 workspace, or add a Google OAuth Client ID for live YouTube OAuth sync.</p>
+        <div class="form-row">
+          <label for="qGoogleEmail">Google / Gmail Address</label>
+          <input id="qGoogleEmail" type="email" placeholder="you@gmail.com" autofocus />
+        </div>
+        <div class="form-row">
+          <label for="qGoogleName">Your Name or Studio Name</label>
+          <input id="qGoogleName" type="text" placeholder="e.g. Alex Studio" />
+        </div>
+        <div class="form-row">
+          <label for="qGoogleCid">YouTube @handle or Channel ID (optional)</label>
+          <input id="qGoogleCid" type="text" placeholder="@YourChannel or UC..." />
+        </div>
+        <div class="form-row" style="margin-bottom:0">
+          <label for="qGooglePin">Passcode / PIN (optional)</label>
+          <input id="qGooglePin" type="password" inputmode="numeric" placeholder="4+ digits" />
+        </div>`;
+      const foot = `
+        <button class="secondary-btn" onclick="app.openAdvancedOAuthFromModal()">Use OAuth Client ID</button>
+        <button class="primary-btn" id="qGoogleSubmitBtn" onclick="app.submitQuickGoogleSignIn()">Continue</button>`;
+      openModal('Sign in with Google', 'Instant Private Workspace', body, foot, false);
+    },
+
+    openAdvancedOAuthFromModal() {
+      window.app.closeModal();
+      const det = document.querySelector('.oauth-details');
+      if (det) det.open = true;
+      document.getElementById('oauthClientIdInput')?.focus();
+      toast('Enter your Google OAuth Client ID below');
+    },
+
+    async submitQuickGoogleSignIn() {
+      const btn = document.getElementById('qGoogleSubmitBtn');
+      const email = (document.getElementById('qGoogleEmail')?.value || '').trim();
+      if (!email) { toast('Enter your Gmail address'); return; }
+      const rawName = (document.getElementById('qGoogleName')?.value || '').trim();
+      const name = rawName || email.split('@')[0] || 'Creator';
+      const rawCid = (document.getElementById('qGoogleCid')?.value || '').trim();
+      const pin = (document.getElementById('qGooglePin')?.value || '').trim();
+      const layoutMode = document.getElementById('newLayoutSelect')?.value || 'dual';
+      const accent = document.getElementById('newAccentSelect')?.value || 'tangerine';
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
+      try {
+        const resolvedCid = rawCid ? await resolveChannelInput(rawCid) : '';
+        const uid = 'g_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+        const existing = state.profiles.find((p) => p.uid === uid);
+        if (existing) {
+          window.app.closeModal();
+          window.app.requestOpenProfile(uid);
+          return;
+        }
+        const meta = {
+          uid,
+          authType: 'profile',
+          name,
+          email,
+          avatarUrl: '',
+          accent,
+          uiMode: 'light',
+          layoutMode,
+          hasPin: Boolean(pin),
+        };
+        const vault = emptyVault({
+          displayName: name,
+          personalCid: resolvedCid,
+          peakCid: layoutMode === 'clips' ? resolvedCid : '',
+          townCid: layoutMode === 'town' ? resolvedCid : '',
+        });
+        const saved = bridgeSaveVault(meta, vault, pin);
+        meta.hasPin = saved.hasPin;
+        window.app.closeModal();
+        toast(`Signed in as ${email}`);
+        enterUnlockedWorkspace(meta, vault);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Continue'; }
+      }
     },
 
     startGoogleOAuth(slot) {
@@ -1875,10 +1970,13 @@
         m.layoutMode = document.getElementById('wsLayoutSelect').value;
         m.accent = document.getElementById('wsAccentSelect').value;
 
+        const rawPersonal = document.getElementById('personalCidInput').value.trim();
+        const rawPeak = document.getElementById('peakCidInput').value.trim();
+        const rawTown = document.getElementById('townCidInput').value.trim();
         const [personalCid, peakCid, townCid] = await Promise.all([
-          resolveChannelInput(document.getElementById('personalCidInput').value),
-          resolveChannelInput(document.getElementById('peakCidInput').value),
-          resolveChannelInput(document.getElementById('townCidInput').value),
+          rawPersonal && !/^UC[A-Za-z0-9_-]{20,}$/.test(rawPersonal) ? resolveChannelInput(rawPersonal) : rawPersonal,
+          rawPeak && !/^UC[A-Za-z0-9_-]{20,}$/.test(rawPeak) ? resolveChannelInput(rawPeak) : rawPeak,
+          rawTown && !/^UC[A-Za-z0-9_-]{20,}$/.test(rawTown) ? resolveChannelInput(rawTown) : rawTown,
         ]);
 
         const vaultAiKey = document.getElementById('aiKeyInput').value.trim();
@@ -1886,7 +1984,7 @@
           ...v,
           displayName: document.getElementById('wsTitleInput').value.trim() || m.name || 'ClipForge Studio',
           ghToken: document.getElementById('ghTokenInput').value.trim(),
-          aiKey: vaultAiKey || v.aiKey,
+          aiKey: vaultAiKey,
           serverUrl: document.getElementById('serverUrlInput').value.trim(),
           serverToken: document.getElementById('serverTokenInput').value.trim(),
           oauthClientId: document.getElementById('wsOAuthCidInput').value.trim(),
@@ -1906,6 +2004,7 @@
         m.hasPin = saved.hasPin;
         state.activeVault = nextVault;
         document.getElementById('wsPinInput').value = '';
+        applyAccountThemeAndLayout();
         if (!silent) {
           toast('Vault encrypted & saved!');
           app.refreshAll();
