@@ -1574,7 +1574,7 @@
     },
 
     copyRedirectUri() {
-      const uri = 'http://127.0.0.1:8765/callback';
+      const uri = 'http://127.0.0.1:8765/oauth/youtube/callback';
       if (hasBridge()) window.ClipForgeBridge.copyText('Redirect URI', uri);
       else toast(uri);
     },

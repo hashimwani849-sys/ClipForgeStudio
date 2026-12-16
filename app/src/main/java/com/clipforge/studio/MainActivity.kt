@@ -768,7 +768,7 @@ class MainActivity : Activity() {
             executor.execute {
                 closeOAuthSocket()
                 val usePort = if (port in 1024..65535) port else 8765
-                val redirectUri = "http://127.0.0.1:$usePort/callback"
+                val redirectUri = "http://127.0.0.1:$usePort/oauth/youtube/callback"
                 val stateBytes = ByteArray(18)
                 SecureRandom().nextBytes(stateBytes)
                 val expectedState = Base64.encodeToString(stateBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
