@@ -1,5 +1,6 @@
 package com.clipforge.studio
 
+import android.accounts.AccountManager
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -63,6 +64,9 @@ class MainActivity : Activity() {
     private var activeOAuthSocket: ServerSocket? = null
 
     @Volatile
+    private var activeAccountPicker: Boolean = false
+
+    @Volatile
     private var unlockedUid: String? = null
 
     @Volatile
@@ -84,6 +88,7 @@ class MainActivity : Activity() {
         private const val AUTO_LOCK_MS = 180_000L
         private const val PBKDF2_ITERATIONS = 100_000
         private const val APP_HOST = "clipforge.local"
+        private const val REQ_GOOGLE_PICKER = 9101
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -223,7 +228,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        if (unlockedUid != null && unlockedHasPin && activeOAuthSocket == null) {
+        if (unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker) {
             backgroundedAtMs = System.currentTimeMillis()
         }
     }
@@ -232,12 +237,36 @@ class MainActivity : Activity() {
         super.onResume()
         val pausedAt = backgroundedAtMs
         backgroundedAtMs = 0L
-        if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null) {
+        if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker) {
             if (System.currentTimeMillis() - pausedAt > AUTO_LOCK_MS) {
                 unlockedUid = null
                 unlockedHasPin = false
                 webView?.evaluateJavascript("window.__onSessionAutoLocked && window.__onSessionAutoLocked();", null)
             }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_GOOGLE_PICKER) {
+            activeAccountPicker = false
+            val payload = JSONObject()
+            if (resultCode == RESULT_OK && data != null) {
+                val email = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
+                val accountType = data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) ?: "com.google"
+                if (email.isNotEmpty()) {
+                    payload.put("ok", true)
+                    payload.put("email", email)
+                    payload.put("accountType", accountType)
+                } else {
+                    payload.put("ok", false).put("error", "No Google account returned")
+                }
+            } else {
+                payload.put("ok", false).put("cancelled", true).put("error", "cancelled")
+            }
+            emitJsCallback("__onGoogleAccountPicked", payload)
         }
     }
 
@@ -269,6 +298,16 @@ class MainActivity : Activity() {
         webView?.destroy()
         webView = null
         super.onDestroy()
+    }
+
+    private fun emitJsCallback(fnName: String, payload: JSONObject) {
+        val quoted = JSONObject.quote(payload.toString())
+        runOnUiThread {
+            webView?.evaluateJavascript(
+                "window.$fnName && window.$fnName(JSON.parse($quoted));",
+                null
+            )
+        }
     }
 
     private fun closeOAuthSocket() {
@@ -691,6 +730,35 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun pickGoogleAccount() {
+            runOnUiThread {
+                try {
+                    val intent = AccountManager.newChooseAccountIntent(
+                        null,
+                        null,
+                        arrayOf("com.google"),
+                        null,
+                        null,
+                        null,
+                        null
+                    )
+                    activeAccountPicker = true
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_GOOGLE_PICKER)
+                } catch (e: Exception) {
+                    activeAccountPicker = false
+                    emitJsCallback(
+                        "__onGoogleAccountPicked",
+                        JSONObject()
+                            .put("ok", false)
+                            .put("error", "no_account_picker")
+                            .put("detail", e.message ?: "Account picker unavailable")
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun cancelGoogleLogin() {
             closeOAuthSocket()
         }
@@ -849,13 +917,7 @@ class MainActivity : Activity() {
         }
 
         private fun emitOAuthResult(payload: JSONObject) {
-            val quoted = JSONObject.quote(payload.toString())
-            runOnUiThread {
-                webView?.evaluateJavascript(
-                    "window.__onGoogleOAuthComplete && window.__onGoogleOAuthComplete(JSON.parse($quoted));",
-                    null
-                )
-            }
+            emitJsCallback("__onGoogleOAuthComplete", payload)
         }
 
         private fun exchangeGoogleCode(

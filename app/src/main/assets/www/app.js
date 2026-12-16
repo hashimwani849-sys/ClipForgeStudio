@@ -947,6 +947,71 @@
     app.lockAndSwitchAccount();
   };
 
+  window.__onGoogleAccountPicked = (payload) => {
+    const btn = document.getElementById('googleSignInBtn');
+    if (btn) btn.disabled = false;
+    if (!payload || !payload.ok) {
+      if (payload?.cancelled) {
+        toast('Google account selection cancelled');
+        return;
+      }
+      if (payload?.error === 'no_account_picker') {
+        window.app.openManualGoogleSignInModal();
+        return;
+      }
+      toast('Google sign-in unavailable: ' + (payload?.error || 'unknown'));
+      return;
+    }
+
+    const email = (payload.email || '').trim();
+    if (!email) {
+      toast('No Google email selected');
+      return;
+    }
+
+    const uid = 'g_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const existing = state.profiles.find(
+      (p) => p.uid === uid || (p.email && p.email.toLowerCase() === email.toLowerCase())
+    );
+
+    if (existing) {
+      if (existing.hasPin) {
+        window.app.requestOpenProfile(existing.uid);
+        return;
+      }
+      const res = bridgeUnlockVault(existing.uid, '');
+      if (res.ok && res.vault) {
+        toast(`Signed in as ${existing.email || email}`);
+        enterUnlockedWorkspace(existing, res.vault);
+        return;
+      }
+    }
+
+    const rawLocal = (email.split('@')[0] || 'Creator').replace(/[._-]+/g, ' ').trim();
+    const displayName = rawLocal
+      ? rawLocal.replace(/\b\w/g, (c) => c.toUpperCase())
+      : 'Creator';
+    const layoutMode = document.getElementById('newLayoutSelect')?.value || 'dual';
+    const accent = document.getElementById('newAccentSelect')?.value || 'tangerine';
+
+    const meta = {
+      uid,
+      authType: 'google_account',
+      name: displayName,
+      email,
+      avatarUrl: '',
+      accent,
+      uiMode: 'light',
+      layoutMode,
+      hasPin: false,
+    };
+    const vault = emptyVault({ displayName });
+    const saved = bridgeSaveVault(meta, vault, '');
+    meta.hasPin = saved.hasPin;
+    toast(`Signed in as ${email}`);
+    enterUnlockedWorkspace(meta, vault);
+  };
+
   window.__onGoogleOAuthComplete = (payload) => {
     document.getElementById('oauthWaitingBox')?.classList.add('hidden');
     const pending = state.pendingOAuth || {};
@@ -1544,6 +1609,16 @@
         window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
         return;
       }
+      if (hasBridge() && typeof window.ClipForgeBridge.pickGoogleAccount === 'function') {
+        const btn = document.getElementById('googleSignInBtn');
+        if (btn) btn.disabled = true;
+        window.ClipForgeBridge.pickGoogleAccount();
+        return;
+      }
+      this.openManualGoogleSignInModal();
+    },
+
+    openManualGoogleSignInModal() {
       const body = `
         <p class="help-text" style="margin-top:0">Sign in quickly with your Google email to create your private AES-256 workspace, or add a Google OAuth Client ID for live YouTube OAuth sync.</p>
         <div class="form-row">
