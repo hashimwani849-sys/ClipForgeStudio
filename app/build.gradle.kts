@@ -11,8 +11,8 @@ android {
         applicationId = "com.clipforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.3.1"
+        versionCode = 15
+        versionName = "2.3.2"
     }
 
     signingConfigs {

@@ -582,6 +582,88 @@
     }).join('');
   }
 
+  function parseApproxViews(raw) {
+    const s = String(raw || '').toLowerCase().replace(/,/g, '').trim();
+    const m = s.match(/([\d.]+)\s*(thousand|k|million|m|billion|b)?/);
+    if (!m) return 0;
+    const n = parseFloat(m[1]);
+    if (!Number.isFinite(n)) return 0;
+    const mult = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, b: 1e9 }[m[2] || ''] || 1;
+    return Math.round(n * mult);
+  }
+
+  function decodeYouTubeEscapes(raw) {
+    return String(raw || '').replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  }
+
+  function extractYtInitialData(html) {
+    const decoded = decodeYouTubeEscapes(html);
+    const markers = ['ytInitialData = \'', 'ytInitialData = {', 'var ytInitialData = {'];
+    for (const mk of markers) {
+      const idx = decoded.indexOf(mk);
+      if (idx < 0) continue;
+      const start = decoded.indexOf('{', idx);
+      if (start < 0) continue;
+      let depth = 0, inStr = false, escCh = false;
+      for (let i = start; i < decoded.length; i++) {
+        const ch = decoded[i];
+        if (escCh) { escCh = false; continue; }
+        if (ch === '\\') { escCh = true; continue; }
+        if (ch === '"') { inStr = !inStr; continue; }
+        if (!inStr) {
+          if (ch === '{') depth++;
+          else if (ch === '}' && --depth === 0) {
+            try { return JSON.parse(decoded.slice(start, i + 1)); } catch { break; }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function parseYtInitialFeed(html, tag, isShorts) {
+    const root = extractYtInitialData(html);
+    if (!root) return [];
+    const seen = new Set();
+    const out = [];
+    const readText = (obj) => obj?.simpleText || obj?.content || (Array.isArray(obj?.runs) ? obj.runs.map((r) => r.text || '').join('') : '') || '';
+    const pushItem = (id, title, viewsTxt, timeTxt) => {
+      if (!id || seen.has(id) || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+      seen.add(id);
+      out.push({
+        channel: tag,
+        id,
+        title: title || 'YouTube Video',
+        views: parseApproxViews(viewsTxt),
+        url: isShorts ? `https://youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`,
+        thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+        publishedMs: Date.now() - out.length * 60000,
+        ist: { dateStr: '', time24: '', shortLabel: timeTxt || (isShorts ? 'Shorts' : 'YouTube') },
+      });
+    };
+    const walk = (node) => {
+      if (!node || typeof node !== 'object' || out.length >= 15) return;
+      if (node.shortsLockupViewModel) {
+        const vm = node.shortsLockupViewModel;
+        const m = String(vm.entityId || '').match(/([A-Za-z0-9_-]{11})$/);
+        const id = m?.[1] || vm.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId || '';
+        const title = readText(vm.overlayMetadata?.primaryText) || String(vm.accessibilityText || '').split(',')[0].trim();
+        const viewsTxt = readText(vm.overlayMetadata?.secondaryText) || String(vm.accessibilityText || '');
+        pushItem(id, title, viewsTxt, 'Shorts');
+      } else if (node.reelItemRenderer?.videoId) {
+        const r = node.reelItemRenderer;
+        pushItem(r.videoId, readText(r.headline), readText(r.viewCountText), 'Shorts');
+      } else if (node.videoWithContextRenderer?.videoId || node.videoRenderer?.videoId) {
+        const r = node.videoWithContextRenderer || node.videoRenderer;
+        pushItem(r.videoId, readText(r.headline) || readText(r.title), readText(r.shortViewCountText) || readText(r.viewCountText), readText(r.publishedTimeText));
+      }
+      if (Array.isArray(node)) { for (const x of node) walk(x); }
+      else { for (const k of Object.keys(node)) walk(node[k]); }
+    };
+    walk(root);
+    return out;
+  }
+
   async function resolveChannelInput(raw) {
     const val = (raw || '').trim();
     if (!val) return '';
@@ -597,7 +679,9 @@
         new Promise((r) => setTimeout(() => r({ ok: false }), 6000)),
       ]);
       if (res.ok && res.body) {
-        const m = res.body.match(/"(?:externalId|channelId)":"(UC[A-Za-z0-9_-]{20,})"/);
+        const clean = decodeYouTubeEscapes(res.body);
+        const m = clean.match(/"(?:externalId|channelId|browseId)":"(UC[A-Za-z0-9_-]{20,})"/)
+          || clean.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{20,})/i);
         if (m) return m[1];
       }
     } catch {}
@@ -655,7 +739,18 @@
   async function fetchChannelRss(cid, tag) {
     if (!cid || !/^UC/.test(cid)) return [];
     const res = await nativeFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cid)}&_=${Date.now()}`);
-    return res.ok ? parseRssXml(res.body, tag) : [];
+    if (res.ok && res.body) {
+      const items = parseRssXml(res.body, tag);
+      if (items.length) return items;
+    }
+    const [shRes, vidRes] = await Promise.all([
+      nativeFetch(`https://www.youtube.com/channel/${encodeURIComponent(cid)}/shorts`),
+      nativeFetch(`https://www.youtube.com/channel/${encodeURIComponent(cid)}/videos`),
+    ]);
+    const shItems = shRes.ok ? parseYtInitialFeed(shRes.body, tag, true) : [];
+    const vidItems = vidRes.ok ? parseYtInitialFeed(vidRes.body, tag, false) : [];
+    const seen = new Set(shItems.map((x) => x.id));
+    return [...shItems, ...vidItems.filter((x) => !seen.has(x.id))].slice(0, 15);
   }
 
   async function fetchRuns(repo, v) {
@@ -715,7 +810,7 @@
         <img class="video-thumb" src="${esc(item.thumb)}" alt="" loading="lazy" />
         <div class="video-info">
           <div class="video-title">${esc(item.title)}</div>
-          <div class="video-meta">${pill}<span class="views-strong">${fmtNum(item.views)} views</span><span>• ${esc(item.ist.shortLabel)} IST</span></div>
+          <div class="video-meta">${pill}<span class="views-strong">${fmtNum(item.views)} views</span><span>• ${esc(item.ist.dateStr ? `${item.ist.shortLabel} IST` : (item.ist.shortLabel || 'YouTube'))}</span></div>
         </div>
       </div>`;
   }
@@ -1213,6 +1308,24 @@
         toast(`Server returned HTTP ${res.status} — falling back to GitHub Cloud`);
       }
 
+      if (url && !v.serverUrl) {
+        if (!v.peakRepo) {
+          toast('Link your PeakCut Server URL or Clips Repo in Vault first');
+          app.switchTab('settings');
+          return;
+        }
+        const targetWf = len === 'long' ? 'viral-long.yml' : 'viral-shorts.yml';
+        const args = len === 'long' ? {} : { mode: 'auto', target_day: '' };
+        openModal(
+          'Cloud Actions Auto Mode',
+          'Direct URL requires PeakCut Server',
+          `<p class="help-text" style="margin-top:0">GitHub Cloud Actions (<code>${esc(targetWf)}</code>) clips top trending creators automatically. To clip a specific pasted link, connect your self-hosted <b>PeakCut Server URL</b> in Vault.</p>`,
+          `<button class="secondary-btn" onclick="app.closeModal();app.switchTab('settings')">Open Vault</button><button class="primary-btn" onclick="app.closeModal();app.dispatchPeakCutComposerFallback('${esc(len)}')">Run Cloud Auto Mode</button>`,
+          false
+        );
+        return;
+      }
+
       if (len === 'long') {
         if (v.peakRepo) dispatchWorkflow(v.peakRepo, 'viral-long.yml', {});
         else { toast('Set your Clips GitHub Repo or PeakCut Server URL in Vault'); app.switchTab('settings'); }
@@ -1225,6 +1338,13 @@
         toast('Set your Clips GitHub Repo or PeakCut Server URL in Vault');
         app.switchTab('settings');
       }
+    },
+
+    dispatchPeakCutComposerFallback(len) {
+      const v = state.activeVault;
+      if (!v?.peakRepo) return;
+      if (len === 'long') dispatchWorkflow(v.peakRepo, 'viral-long.yml', {});
+      else dispatchWorkflow(v.peakRepo, 'viral-shorts.yml', { mode: 'auto', target_day: '' });
     },
 
     filterStreamers(cat) {
@@ -1946,11 +2066,14 @@
       }
 
       const secretsMap = {};
+      const skipped = [];
       if (v.oauthClientId) secretsMap.GOOGLE_CLIENT_ID = v.oauthClientId;
+      else skipped.push('GOOGLE_CLIENT_ID missing — enter Google OAuth Client ID');
       if (v.oauthClientSecret) secretsMap.GOOGLE_CLIENT_SECRET = v.oauthClientSecret;
 
       if (isClips) {
         if (v.aiKey) secretsMap.PEAKCUT_AI_KEY = v.aiKey;
+        else if (v.aiProvider !== 'ollama' && v.aiProvider !== 'lmstudio') skipped.push('PEAKCUT_AI_KEY skipped — Active AI Key is empty');
         if (v.aiProvider) secretsMap.PEAKCUT_AI_PROVIDER = v.aiProvider;
         if (v.aiModels) secretsMap.PEAKCUT_AI_MODELS = v.aiModels;
         if (v.aiBaseUrl) secretsMap.PEAKCUT_AI_BASE_URL = v.aiBaseUrl;
@@ -1960,6 +2083,10 @@
           secretsMap.YT_ACCOUNTS_JSON = JSON.stringify({
             [`yt_${cid}`]: { channel_id: cid, title: v.peakLabel || 'Clips Channel', refresh_token: rt },
           });
+        } else {
+          skipped.push(!cid
+            ? 'YT_ACCOUNTS_JSON skipped — enter Clips Channel ID or tap Connect Google'
+            : 'YT_ACCOUNTS_JSON skipped — Refresh Token empty (tap Connect Google first!)');
         }
       } else {
         const cid = v.townCid || v.ytChannels?.[0]?.id || '';
@@ -1968,6 +2095,10 @@
           secretsMap.TOWN_YT_ACCOUNTS_JSON = JSON.stringify({
             [`yt_${cid}`]: { channel_id: cid, title: v.townLabel || '3D Stories', refresh_token: rt },
           });
+        } else {
+          skipped.push(!cid
+            ? 'TOWN_YT_ACCOUNTS_JSON skipped — enter 3D Channel ID or tap Connect Google'
+            : 'TOWN_YT_ACCOUNTS_JSON skipped — Refresh Token empty (tap Connect Google first!)');
         }
       }
 
@@ -1988,8 +2119,10 @@
         <div class="log-box">
           ${synced.map((s) => `<span class="log-hi">✓ ${esc(s)} synced to ${esc(repo)}</span>`).join('\n')}
           ${failed.length ? '\n' + failed.map((f) => `<span class="log-err">✕ ${esc(f)}</span>`).join('\n') : ''}
+          ${skipped.length ? '\n' + skipped.map((w) => `<span style="color:#FBBF24">⚠ ${esc(w)}</span>`).join('\n') : ''}
         </div>`;
-      openModal(failed.length ? 'Partial Secret Sync' : 'Secrets Synced Cleanly!', repo, html, '', true);
+      const modalTitle = failed.length ? 'Partial Secret Sync' : (skipped.length ? 'Synced (Missing Tokens Warning)' : 'Secrets Synced Cleanly!');
+      openModal(modalTitle, repo, html, '', true);
       app.refreshAll();
     },
 
