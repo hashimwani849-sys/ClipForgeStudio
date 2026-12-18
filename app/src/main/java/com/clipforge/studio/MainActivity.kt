@@ -856,6 +856,7 @@ class MainActivity : Activity() {
                 }
 
                 var server: ServerSocket? = null
+                val handled = AtomicBoolean(false)
                 try {
                     var boundServer: ServerSocket? = null
                     for (attempt in 0..2) {
@@ -881,7 +882,6 @@ class MainActivity : Activity() {
 
                     runOnUiThread { openExternalUrl(authUrl) }
 
-                    val handled = AtomicBoolean(false)
                     while (!handled.get() && !server.isClosed && activeOAuthSessionId == sessionId) {
                         val sock = server.accept()
                         executor.execute {
