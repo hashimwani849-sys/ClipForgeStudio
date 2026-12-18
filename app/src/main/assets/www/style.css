@@ -429,3 +429,35 @@ body.mode-dark .nav-item.active { color: var(--brand); }
 .log-hi { color: #FFB27A; font-weight: 700; }
 .log-err { color: #FCA5A5; }
 .empty-state { text-align: center; color: var(--dim); padding: 16px 8px; font-size: 12.5px; }
+
+/* Public APIs Hub & Live Tester */
+.pa-stack { display: flex; flex-direction: column; gap: 12px; }
+.pa-list { display: flex; flex-direction: column; gap: 9px; }
+.pa-item {
+  background: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pa-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.pa-item-title { font-size: 13.5px; font-weight: 700; color: var(--text); word-break: break-word; }
+.pa-item-desc { font-size: 12px; color: var(--dim); margin-top: 2px; line-height: 1.4; }
+.pa-meta-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.pa-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pa-input {
+  width: 100%; background: var(--muted); color: var(--text);
+  border: 1px solid var(--line-2); border-radius: 10px; padding: 9px 11px; font-size: 13px; outline: none;
+}
+.pa-input:focus { border-color: var(--brand); background: var(--surface); }
+.pa-url-row { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+.pa-method-select {
+  background: var(--muted); color: var(--text); border: 1px solid var(--line-2);
+  border-radius: 10px; padding: 9px 8px; font-size: 12.5px; font-weight: 700; outline: none; flex-shrink: 0;
+}
+.pa-img-preview {
+  max-width: 100%; max-height: 220px; border-radius: var(--r);
+  border: 1px solid var(--line-2); object-fit: contain; background: var(--muted);
+}

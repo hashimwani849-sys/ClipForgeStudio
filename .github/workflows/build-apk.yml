@@ -66,7 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.2.${{ github.run_number }}"
+          TAG="v2.3.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v2.2 — Native Android Google Account Picker sign-in (select a Google account on your phone and sign right in), Instant Theme/Accent/Layout switching, WebView no-cache asset loader, PeakCut Minimal UI + all ClipForge Cloud features."
+            --notes "ClipForge Studio v2.3 — Built-in Public APIs Explorer (2,729 APIs across 51 categories + 99 MCP servers), Live CORS-free API Tester with Vault-encrypted keys & AI Hook generator, plus all v2.2 features intact."

@@ -199,6 +199,8 @@
       townRepo: '',
       townCid: '',
       townRt: '',
+      apiFavorites: [],
+      apiTesterKeys: {},
       ...overrides,
     };
   }
@@ -246,6 +248,7 @@
     activeTab: 'overview',
     clipsSubtab: 'workflows',
     townSubtab: 'queue',
+    studioSubtab: 'ai',
     streamerCat: 'all',
     liveStatusMap: {},
     serverJobs: [],
@@ -281,6 +284,7 @@
     state.serverJobs = [];
     state.peakSecrets = null;
     state.townSecrets = null;
+    window.__cfPublicApis?.onSessionLock?.();
     [
       'ghTokenInput', 'aiKeyInput', 'studioAiKeyInput', 'serverTokenInput',
       'wsOAuthCidInput', 'wsOAuthSecInput', 'oauthClientIdInput', 'oauthClientSecretInput',
@@ -540,6 +544,7 @@
       btns.push(`<button class="action-btn" onclick="app.startGoogleOAuth('primary')"><span class="btn-main">Sync Google</span><span class="btn-sub">Live subscriber stats</span></button>`);
     }
     btns.push(`<button class="action-btn" onclick="app.switchTab('studio')"><span class="btn-main">Styles &amp; AI</span><span class="btn-sub">Captions &amp; 17 Providers</span></button>`);
+    btns.push(`<button class="action-btn" onclick="app.openPublicApis()"><span class="btn-main">Public APIs</span><span class="btn-sub">2,729+ APIs &amp; Tester</span></button>`);
     grid.innerHTML = btns.join('');
   }
 
@@ -938,6 +943,7 @@
     document.getElementById('authGate').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
     applyAccountThemeAndLayout();
+    window.__cfPublicApis?.onWorkspaceEnter?.();
     app.switchTab('overview');
     app.refreshAll();
   }
@@ -1120,6 +1126,20 @@
       document.getElementById('townPillWriter').classList.toggle('on', sub === 'writer');
       document.getElementById('townSubQueue').classList.toggle('hidden', sub !== 'queue');
       document.getElementById('townSubWriter').classList.toggle('hidden', sub !== 'writer');
+    },
+
+    setStudioSubtab(sub) {
+      state.studioSubtab = sub;
+      document.getElementById('studioPillAi')?.classList.toggle('on', sub === 'ai');
+      document.getElementById('studioPillApis')?.classList.toggle('on', sub === 'apis');
+      document.getElementById('studioSubAi')?.classList.toggle('hidden', sub !== 'ai');
+      document.getElementById('studioSubApis')?.classList.toggle('hidden', sub !== 'apis');
+      if (sub === 'apis') window.__cfPublicApis?.onOpenSubtab?.();
+    },
+
+    openPublicApis() {
+      app.switchTab('studio');
+      app.setStudioSubtab('apis');
     },
 
     async makeClipsFromComposer() {
@@ -2086,6 +2106,30 @@
         }
       } finally {
         if (btn && !silent) { btn.disabled = false; btn.textContent = 'Encrypt & Save Vault'; }
+      }
+    },
+  };
+
+  window.__cfHooks = {
+    nativeFetch,
+    toast,
+    esc,
+    openModal,
+    closeModal: () => app.closeModal(),
+    runDirectAiPrompt,
+    getActiveMeta: () => state.activeMeta,
+    getActiveVault: () => state.activeVault,
+    saveVault(nextVault) {
+      if (!state.activeMeta || !nextVault) return false;
+      state.activeVault = nextVault;
+      bridgeSaveVault(state.activeMeta, nextVault, '');
+      return true;
+    },
+    copyText(label, text) {
+      if (hasBridge() && window.ClipForgeBridge.copyText) {
+        window.ClipForgeBridge.copyText(String(label || 'Text'), String(text || ''));
+      } else if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(String(text || '')).then(() => toast(`Copied ${label}`));
       }
     },
   };

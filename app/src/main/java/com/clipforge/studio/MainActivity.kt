@@ -421,7 +421,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.1.0")
+                .put("version", "2.3.0")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -1052,7 +1052,7 @@ class MainActivity : Activity() {
             connectTimeout = 15000
             readTimeout = 25000
             instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.1.0")
+            setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.3.0")
             val keys = headers.keys()
             while (keys.hasNext()) {
                 val k = keys.next()

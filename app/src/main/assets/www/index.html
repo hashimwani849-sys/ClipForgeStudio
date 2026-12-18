@@ -473,8 +473,14 @@
           </div>
         </section>
 
-        <!-- STYLES & 17 AI PROVIDERS TAB (ORIGINAL PEAKCUT STUDIO CORE) -->
+        <!-- STYLES & 17 AI PROVIDERS TAB + PUBLIC APIS HUB -->
         <section class="tab-panel" id="tab-studio">
+          <div class="utabs" role="tablist">
+            <button class="utab on" id="studioPillAi" onclick="app.setStudioSubtab('ai')">Styles &amp; AI (17)</button>
+            <button class="utab" id="studioPillApis" onclick="app.setStudioSubtab('apis')">Public APIs (2,729+)</button>
+          </div>
+
+          <div id="studioSubAi" style="display:flex;flex-direction:column;gap:12px">
           <div class="card">
             <div class="card-title-row">
               <h2>Caption Style Preview</h2>
@@ -551,6 +557,9 @@
             </div>
             <div id="aiModelsOut" class="log-box hidden" style="margin-top:10px"></div>
           </div>
+          </div>
+
+          <div id="studioSubApis" class="hidden" style="display:flex;flex-direction:column;gap:12px"></div>
         </section>
 
         <!-- VAULT / SETTINGS TAB -->
@@ -760,7 +769,7 @@
           <div class="card">
             <div class="card-title-row">
               <h2>Feedback, Bugs &amp; Updates</h2>
-              <span class="badge ok" id="appVersionBadge">v2.1.0</span>
+              <span class="badge ok" id="appVersionBadge">v2.3.0</span>
             </div>
             <p class="help-text">
               ClipForge Studio + PeakCut Minimal Edition. Report issues or check GitHub Releases for the latest build.
@@ -769,7 +778,7 @@
               <button class="primary-btn dark" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
               <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
             </div>
-            <div class="muted" id="appVersionLabel" style="margin-top:8px">v2.1.0 • PeakCut Minimal + AES-256 + Libsodium</div>
+            <div class="muted" id="appVersionLabel" style="margin-top:8px">v2.3.0 • PeakCut Minimal + Public APIs + AES-256</div>
           </div>
         </section>
       </main>
@@ -814,6 +823,8 @@
     </div>
   </div>
 
+  <script src="public_apis_catalog.js"></script>
+  <script src="public_apis_ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
