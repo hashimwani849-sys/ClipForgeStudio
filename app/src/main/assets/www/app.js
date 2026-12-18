@@ -1051,67 +1051,77 @@
 
   window.__onGoogleAccountPicked = (payload) => {
     const btn = document.getElementById('googleSignInBtn');
-    if (btn) btn.disabled = false;
-    if (!payload || !payload.ok) {
-      if (payload?.cancelled) {
-        toast('Google account selection cancelled');
-        return;
-      }
-      if (payload?.error === 'no_account_picker') {
-        window.app.openManualGoogleSignInModal();
-        return;
-      }
-      toast('Google sign-in unavailable: ' + (payload?.error || 'unknown'));
-      return;
+    if (btn) {
+      btn.disabled = false;
+      if (btn.dataset.origLabel) btn.innerHTML = btn.dataset.origLabel;
     }
-
-    const email = (payload.email || '').trim();
-    if (!email) {
-      toast('No Google email selected');
-      return;
-    }
-
-    const uid = 'g_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
-    const existing = state.profiles.find(
-      (p) => p.uid === uid || (p.email && p.email.toLowerCase() === email.toLowerCase())
-    );
-
-    if (existing) {
-      if (existing.hasPin) {
-        window.app.requestOpenProfile(existing.uid);
+    try {
+      if (!payload || !payload.ok) {
+        if (payload?.cancelled) {
+          toast('Google account selection cancelled');
+          return;
+        }
+        if (payload?.error === 'no_account_picker') {
+          window.app.openManualGoogleSignInModal();
+          return;
+        }
+        toast('Google sign-in unavailable: ' + (payload?.error || 'unknown'));
         return;
       }
-      const res = bridgeUnlockVault(existing.uid, '');
-      if (res.ok && res.vault) {
-        toast(`Signed in as ${existing.email || email}`);
-        enterUnlockedWorkspace(existing, res.vault);
+
+      const email = (payload.email || '').trim();
+      if (!email) {
+        toast('No Google email selected');
         return;
       }
+
+      const uid = 'g_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const existing = state.profiles.find(
+        (p) => p.uid === uid || (p.email && p.email.toLowerCase() === email.toLowerCase())
+      );
+
+      if (existing) {
+        if (existing.hasPin) {
+          window.app.requestOpenProfile(existing.uid);
+          return;
+        }
+        const res = bridgeUnlockVault(existing.uid, '');
+        if (res.ok && res.vault) {
+          toast(`Signed in as ${existing.email || email}`);
+          enterUnlockedWorkspace(existing, res.vault);
+          return;
+        }
+        toast('Could not unlock existing vault: ' + (res.error || 're-creating clean vault'));
+      }
+
+      const rawLocal = (email.split('@')[0] || 'Creator').replace(/[._-]+/g, ' ').trim();
+      const displayName = rawLocal
+        ? rawLocal.replace(/\b\w/g, (c) => c.toUpperCase())
+        : 'Creator';
+      const layoutMode = document.getElementById('newLayoutSelect')?.value || 'dual';
+      const accent = document.getElementById('newAccentSelect')?.value || 'tangerine';
+
+      const meta = {
+        uid,
+        authType: 'google_account',
+        name: displayName,
+        email,
+        avatarUrl: '',
+        accent,
+        uiMode: 'light',
+        layoutMode,
+        hasPin: false,
+      };
+      const vault = emptyVault({ displayName });
+      const saved = bridgeSaveVault(meta, vault, '');
+      meta.hasPin = saved.hasPin;
+      toast(`Signed in as ${email}`);
+      enterUnlockedWorkspace(meta, vault);
+    } catch (err) {
+      const msg = 'Google sign-in error: ' + (err?.message || err);
+      toast(msg);
+      showBanner(msg, false);
     }
-
-    const rawLocal = (email.split('@')[0] || 'Creator').replace(/[._-]+/g, ' ').trim();
-    const displayName = rawLocal
-      ? rawLocal.replace(/\b\w/g, (c) => c.toUpperCase())
-      : 'Creator';
-    const layoutMode = document.getElementById('newLayoutSelect')?.value || 'dual';
-    const accent = document.getElementById('newAccentSelect')?.value || 'tangerine';
-
-    const meta = {
-      uid,
-      authType: 'google_account',
-      name: displayName,
-      email,
-      avatarUrl: '',
-      accent,
-      uiMode: 'light',
-      layoutMode,
-      hasPin: false,
-    };
-    const vault = emptyVault({ displayName });
-    const saved = bridgeSaveVault(meta, vault, '');
-    meta.hasPin = saved.hasPin;
-    toast(`Signed in as ${email}`);
-    enterUnlockedWorkspace(meta, vault);
   };
 
   window.__onGoogleOAuthComplete = (payload) => {
@@ -1795,7 +1805,13 @@
       }
       if (hasBridge() && typeof window.ClipForgeBridge.pickGoogleAccount === 'function') {
         const btn = document.getElementById('googleSignInBtn');
-        if (btn) btn.disabled = true;
+        if (btn) {
+          if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.innerHTML;
+          btn.disabled = true;
+          setTimeout(() => {
+            if (btn.disabled) btn.disabled = false;
+          }, 12000);
+        }
         window.ClipForgeBridge.pickGoogleAccount();
         return;
       }
@@ -1878,6 +1894,8 @@
         window.app.closeModal();
         toast(`Signed in as ${email}`);
         enterUnlockedWorkspace(meta, vault);
+      } catch (err) {
+        toast('Sign-in failed: ' + (err?.message || err));
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Continue'; }
       }

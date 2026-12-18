@@ -69,4 +69,4 @@ jobs:
           TAG="v2.3.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v2.3.2 — Fixed live YouTube Shorts/Videos feed fallback when RSS returns 503, fixed @handle channel resolution on mobile HTML, added explicit Sync warning when YouTube Refresh Token is empty, improved Quick URL Cloud Mode guidance, plus Google OAuth socket fix & Public APIs Explorer."
+            --notes "ClipForge Studio v2.3.3 — Fixed Google OAuth buffering hang (concurrent loopback ServerSocket + 6s child socket timeouts + clipforge://oauth auto-return), singleTask activity launchMode, and Account Picker error/reset hardening."

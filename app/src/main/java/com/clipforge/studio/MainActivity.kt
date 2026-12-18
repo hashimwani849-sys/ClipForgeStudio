@@ -50,6 +50,7 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -244,8 +245,20 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (activeAccountPicker) {
+            activeAccountPicker = false
+            emitJsCallback(
+                "__onGoogleAccountPicked",
+                JSONObject().put("ok", false).put("cancelled", true).put("error", "cancelled")
+            )
+        }
         val pausedAt = backgroundedAtMs
         backgroundedAtMs = 0L
         if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker) {
@@ -441,7 +454,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.3.1")
+                .put("version", "2.3.3")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -868,86 +881,104 @@ class MainActivity : Activity() {
 
                     runOnUiThread { openExternalUrl(authUrl) }
 
-                    var handled = false
-                    while (!handled && !server.isClosed && activeOAuthSessionId == sessionId) {
+                    val handled = AtomicBoolean(false)
+                    while (!handled.get() && !server.isClosed && activeOAuthSessionId == sessionId) {
                         val sock = server.accept()
-                        try {
-                            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
-                            val reqLine = reader.readLine() ?: ""
-                            if (reqLine.isBlank()) {
-                                continue
-                            }
-                            while (true) {
-                                val line = reader.readLine()
-                                if (line.isNullOrEmpty()) break
-                            }
+                        executor.execute {
+                            try {
+                                sock.soTimeout = 6_000
+                                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+                                val reqLine = reader.readLine() ?: ""
+                                if (reqLine.isBlank()) {
+                                    return@execute
+                                }
+                                while (true) {
+                                    val line = reader.readLine()
+                                    if (line.isNullOrEmpty()) break
+                                }
 
-                            val pathAndQuery = reqLine.split(" ").getOrNull(1) ?: "/"
-                            val qIdx = pathAndQuery.indexOf('?')
-                            val path = if (qIdx >= 0) pathAndQuery.substring(0, qIdx) else pathAndQuery
-                            val queryStr = if (qIdx >= 0) pathAndQuery.substring(qIdx + 1) else ""
+                                val pathAndQuery = reqLine.split(" ").getOrNull(1) ?: "/"
+                                val qIdx = pathAndQuery.indexOf('?')
+                                val path = if (qIdx >= 0) pathAndQuery.substring(0, qIdx) else pathAndQuery
+                                val queryStr = if (qIdx >= 0) pathAndQuery.substring(qIdx + 1) else ""
 
-                            if (path == "/favicon.ico") {
-                                sendHttpHtml(sock, 404, "Not Found", "")
-                                continue
-                            }
+                                if (path == "/favicon.ico") {
+                                    sendHttpHtml(sock, 404, "Not Found", "")
+                                    return@execute
+                                }
 
-                            val params = parseQueryParams(queryStr)
-                            val err = params["error"]
-                            if (!err.isNullOrEmpty()) {
-                                handled = true
-                                sendHttpHtml(sock, 400, "Google Login Cancelled", "Error: ${escapeHtml(err)}. Return to ClipForge Studio.")
-                                emitOAuthResult(
-                                    JSONObject()
-                                        .put("ok", false)
-                                        .put("slot", cleanSlot)
-                                        .put("cancelled", err == "access_denied")
-                                        .put("error", err)
+                                val params = parseQueryParams(queryStr)
+                                val err = params["error"]
+                                if (!err.isNullOrEmpty()) {
+                                    if (!handled.compareAndSet(false, true)) {
+                                        sendHttpHtml(sock, 200, "Already Handled", "Return to <b>ClipForge Studio</b>.")
+                                        return@execute
+                                    }
+                                    sendHttpHtml(
+                                        sock,
+                                        400,
+                                        "Google Login Cancelled",
+                                        "Error: ${escapeHtml(err)}. Return to ClipForge Studio.",
+                                        returnToApp = true
+                                    )
+                                    emitOAuthResult(
+                                        JSONObject()
+                                            .put("ok", false)
+                                            .put("slot", cleanSlot)
+                                            .put("cancelled", err == "access_denied")
+                                            .put("error", err)
+                                    )
+                                    closeOAuthSocket(server)
+                                    bringAppToFront()
+                                    return@execute
+                                }
+
+                                val code = params["code"] ?: ""
+                                val state = params["state"] ?: ""
+                                if (path != "/oauth/youtube/callback" && code.isEmpty()) {
+                                    sendHttpHtml(sock, 404, "Not Found", "")
+                                    return@execute
+                                }
+                                if (code.isEmpty() || state != expectedState) {
+                                    sendHttpHtml(sock, 400, "Invalid OAuth State", "Please try signing in again from ClipForge Studio.")
+                                    return@execute
+                                }
+
+                                if (!handled.compareAndSet(false, true)) {
+                                    sendHttpHtml(sock, 200, "Already Connected", "You can return to <b>ClipForge Studio</b>.", returnToApp = true)
+                                    return@execute
+                                }
+                                val result = exchangeGoogleCode(
+                                    clientId.trim(),
+                                    clientSecret.trim(),
+                                    redirectUri,
+                                    code,
+                                    codeVerifier
                                 )
+                                result.put("slot", cleanSlot)
+                                result.put("clientId", clientId.trim())
+                                result.put("clientSecret", clientSecret.trim())
+                                if (result.optBoolean("ok", false)) {
+                                    val uName = result.optJSONObject("user")?.optString("name", "Creator") ?: "Creator"
+                                    sendHttpHtml(
+                                        sock,
+                                        200,
+                                        "Connected: ${escapeHtml(uName)}",
+                                        "Encrypted session updated. Returning to <b>ClipForge Studio</b>…",
+                                        returnToApp = true
+                                    )
+                                } else {
+                                    val msg = result.optString("error", "Token exchange failed")
+                                    sendHttpHtml(sock, 500, "Google Login Failed", escapeHtml(msg), returnToApp = true)
+                                }
+                                emitOAuthResult(result)
+                                closeOAuthSocket(server)
                                 bringAppToFront()
-                                break
+                            } catch (_: Exception) {
+                                // Ignore aborted browser pre-connects / timeouts while keeping listener alive
+                            } finally {
+                                try { sock.close() } catch (_: Exception) {}
                             }
-
-                            val code = params["code"] ?: ""
-                            val state = params["state"] ?: ""
-                            if (path != "/oauth/youtube/callback" && code.isEmpty()) {
-                                sendHttpHtml(sock, 404, "Not Found", "")
-                                continue
-                            }
-                            if (code.isEmpty() || state != expectedState) {
-                                sendHttpHtml(sock, 400, "Invalid OAuth State", "Please try signing in again from ClipForge Studio.")
-                                continue
-                            }
-
-                            handled = true
-                            val result = exchangeGoogleCode(
-                                clientId.trim(),
-                                clientSecret.trim(),
-                                redirectUri,
-                                code,
-                                codeVerifier
-                            )
-                            result.put("slot", cleanSlot)
-                            result.put("clientId", clientId.trim())
-                            result.put("clientSecret", clientSecret.trim())
-                            if (result.optBoolean("ok", false)) {
-                                val uName = result.optJSONObject("user")?.optString("name", "Creator") ?: "Creator"
-                                sendHttpHtml(
-                                    sock,
-                                    200,
-                                    "Connected: ${escapeHtml(uName)}",
-                                    "Encrypted session updated. You can close this tab and return to <b>ClipForge Studio</b>."
-                                )
-                            } else {
-                                val msg = result.optString("error", "Token exchange failed")
-                                sendHttpHtml(sock, 500, "Google Login Failed", escapeHtml(msg))
-                            }
-                            emitOAuthResult(result)
-                            bringAppToFront()
-                        } catch (_: Exception) {
-                            // Ignore aborted browser pre-connects / broken client sockets while keeping listener alive
-                        } finally {
-                            try { sock.close() } catch (_: Exception) {}
                         }
                     }
                 } catch (e: Exception) {
@@ -1127,8 +1158,11 @@ class MainActivity : Activity() {
             return map
         }
 
-        private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String) {
-            val html = """<!doctype html><html><body style="background:#1E1612;color:#F4EEEA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #3A2E27;border-radius:16px"><h2>$title</h2><p style="color:#A99A91">$msg</p></body></html>"""
+        private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String, returnToApp: Boolean = false) {
+            val redirectSnippet = if (returnToApp) {
+                """<p style="margin-top:18px"><a href="clipforge://oauth" style="display:inline-block;padding:10px 18px;background:#FF8B33;color:#2A1A12;border-radius:10px;text-decoration:none;font-weight:700">Open ClipForge Studio</a></p><script>setTimeout(function(){window.location.href='clipforge://oauth';},250);</script>"""
+            } else ""
+            val html = """<!doctype html><html><body style="background:#1E1612;color:#F4EEEA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #3A2E27;border-radius:16px"><h2>$title</h2><p style="color:#A99A91">$msg</p>$redirectSnippet</body></html>"""
             val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
             val statusTxt = if (status == 200) "OK" else "Error"
             val resp = "HTTP/1.1 $status $statusTxt\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bodyBytes.size}\r\nConnection: close\r\n\r\n"
@@ -1154,8 +1188,8 @@ class MainActivity : Activity() {
         val url = URL(urlStr)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method.uppercase()
-            connectTimeout = 15000
-            readTimeout = 25000
+            connectTimeout = 10000
+            readTimeout = 15000
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.3.1")
             val keys = headers.keys()
