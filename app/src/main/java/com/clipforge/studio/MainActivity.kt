@@ -454,7 +454,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.3.3")
+                .put("version", "2.3.4")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -948,6 +948,23 @@ class MainActivity : Activity() {
                                     sendHttpHtml(sock, 200, "Already Connected", "You can return to <b>ClipForge Studio</b>.", returnToApp = true)
                                     return@execute
                                 }
+                                // Respond to Chrome in <1ms before outbound HTTPS calls so Chrome never hangs while app is backgrounded
+                                sendHttpHtml(
+                                    sock,
+                                    200,
+                                    "Google Sign-In Received",
+                                    "Returning to <b>ClipForge Studio</b> to finish encrypted token sync…",
+                                    returnToApp = true
+                                )
+                                try { sock.close() } catch (_: Exception) {}
+                                closeOAuthSocket(server)
+                                bringAppToFront()
+                                emitJsCallback(
+                                    "__onGoogleOAuthProgress",
+                                    JSONObject().put("slot", cleanSlot).put("stage", "Exchanging Google token…")
+                                )
+
+                                try { Thread.sleep(150) } catch (_: InterruptedException) {}
                                 val result = exchangeGoogleCode(
                                     clientId.trim(),
                                     clientSecret.trim(),
@@ -958,21 +975,7 @@ class MainActivity : Activity() {
                                 result.put("slot", cleanSlot)
                                 result.put("clientId", clientId.trim())
                                 result.put("clientSecret", clientSecret.trim())
-                                if (result.optBoolean("ok", false)) {
-                                    val uName = result.optJSONObject("user")?.optString("name", "Creator") ?: "Creator"
-                                    sendHttpHtml(
-                                        sock,
-                                        200,
-                                        "Connected: ${escapeHtml(uName)}",
-                                        "Encrypted session updated. Returning to <b>ClipForge Studio</b>…",
-                                        returnToApp = true
-                                    )
-                                } else {
-                                    val msg = result.optString("error", "Token exchange failed")
-                                    sendHttpHtml(sock, 500, "Google Login Failed", escapeHtml(msg), returnToApp = true)
-                                }
                                 emitOAuthResult(result)
-                                closeOAuthSocket(server)
                                 bringAppToFront()
                             } catch (_: Exception) {
                                 // Ignore aborted browser pre-connects / timeouts while keeping listener alive
@@ -982,7 +985,7 @@ class MainActivity : Activity() {
                         }
                     }
                 } catch (e: Exception) {
-                    if (activeOAuthSessionId == sessionId) {
+                    if (!handled.get() && activeOAuthSessionId == sessionId) {
                         if (cancelledOAuthSessionId == sessionId) {
                             emitOAuthResult(
                                 JSONObject()

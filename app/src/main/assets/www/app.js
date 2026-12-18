@@ -1124,6 +1124,13 @@
     }
   };
 
+  window.__onGoogleOAuthProgress = (payload) => {
+    const titleEl = document.getElementById('modalTitle');
+    if (state.oauthModalOpen && titleEl && payload?.stage) {
+      titleEl.textContent = payload.stage;
+    }
+  };
+
   window.__onGoogleOAuthComplete = (payload) => {
     document.getElementById('oauthWaitingBox')?.classList.add('hidden');
     if (state.oauthModalOpen) {

@@ -69,4 +69,4 @@ jobs:
           TAG="v2.3.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v2.3.3 — Fixed Google OAuth buffering hang (concurrent loopback ServerSocket + 6s child socket timeouts + clipforge://oauth auto-return), singleTask activity launchMode, and Account Picker error/reset hardening."
+            --notes "ClipForge Studio v2.3.4 — Instant <1ms loopback OAuth response before Google token exchange so Chrome stops buffering immediately and exchanges tokens cleanly in foreground."
