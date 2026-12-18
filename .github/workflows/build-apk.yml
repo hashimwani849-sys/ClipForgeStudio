@@ -69,4 +69,4 @@ jobs:
           TAG="v2.3.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v2.3 — Built-in Public APIs Explorer (2,729 APIs across 51 categories + 99 MCP servers), Live CORS-free API Tester with Vault-encrypted keys & AI Hook generator, plus all v2.2 features intact."
+            --notes "ClipForge Studio v2.3 — Fixed Google OAuth localhost socket race & refresh-token persistence, plus Built-in Public APIs Explorer (2,729 APIs + 99 MCP servers) & Live Tester, with all v2.2 features intact."

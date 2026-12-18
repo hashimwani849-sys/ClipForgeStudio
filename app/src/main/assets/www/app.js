@@ -244,6 +244,7 @@
     activeMeta: null,
     activeVault: null,
     pendingOAuth: null,
+    oauthModalOpen: false,
     shieldPreferred: true,
     activeTab: 'overview',
     clipsSubtab: 'workflows',
@@ -1020,20 +1021,39 @@
 
   window.__onGoogleOAuthComplete = (payload) => {
     document.getElementById('oauthWaitingBox')?.classList.add('hidden');
+    if (state.oauthModalOpen) {
+      state.oauthModalOpen = false;
+      app.closeModal();
+    }
     const pending = state.pendingOAuth || {};
     state.pendingOAuth = null;
     if (!payload || !payload.ok) {
-      toast('Google Login failed: ' + (payload?.error || 'cancelled'));
+      if (payload?.cancelled) {
+        toast('Google sign-in cancelled');
+        return;
+      }
+      const errMsg = 'Google Login failed: ' + (payload?.error || 'unknown error');
+      toast(errMsg);
+      showBanner(errMsg, false);
       return;
     }
     const u = payload.user || {};
     const chs = payload.channels || [];
     const primaryCh = chs[0] || {};
+    const slot = payload.slot || pending.slot || 'primary';
+    const clientId = payload.clientId || pending.clientId || '';
+    const clientSecret = payload.clientSecret || pending.clientSecret || '';
 
-    if ((pending.slot === 'clips' || pending.slot === 'town') && state.activeMeta && state.activeVault) {
+    if ((slot === 'clips' || slot === 'town') && state.activeMeta && state.activeVault) {
       const m = state.activeMeta;
       const v = state.activeVault;
-      if (pending.slot === 'clips') {
+      if (clientId && !v.oauthClientId) v.oauthClientId = clientId;
+      if (clientSecret && !v.oauthClientSecret) v.oauthClientSecret = clientSecret;
+      if (payload.refreshToken && !v.refreshToken) v.refreshToken = payload.refreshToken;
+      if (payload.accessToken && !v.accessToken) v.accessToken = payload.accessToken;
+      if (chs.length && (!v.ytChannels || !v.ytChannels.length)) v.ytChannels = chs;
+
+      if (slot === 'clips') {
         if (primaryCh.id) v.peakCid = primaryCh.id;
         if (primaryCh.title) v.peakLabel = primaryCh.title;
         if (payload.refreshToken) v.peakRt = payload.refreshToken;
@@ -1044,7 +1064,20 @@
       }
       bridgeSaveVault(m, v, '');
       applyAccountThemeAndLayout();
-      toast(`Connected ${primaryCh.title || u.email || 'YouTube'}!`);
+
+      const hasSlotRt = slot === 'clips' ? Boolean(v.peakRt) : Boolean(v.townRt);
+      if (!payload.refreshToken && !hasSlotRt) {
+        const warn = `Connected ${primaryCh.title || u.email || 'Google'}, but Google did not return a Refresh Token. Revoke access at myaccount.google.com/permissions and tap Connect Google again.`;
+        toast('Connected without Refresh Token — see notice');
+        showBanner(warn, false);
+      } else if (payload.channelError && !chs.length) {
+        toast('Refresh Token saved (YouTube channel lookup warning)');
+        showBanner(`Refresh Token saved, but YouTube Data API returned: ${payload.channelError}`, false);
+      } else {
+        const label = primaryCh.title || u.email || 'YouTube';
+        toast(`Connected ${label} — Refresh Token saved!`);
+        showBanner(`Connected ${label} & encrypted Refresh Token in Vault.`, true);
+      }
       app.refreshAll();
       return;
     }
@@ -1059,6 +1092,7 @@
       if (uRes.ok && uRes.vault) baseVault = emptyVault(uRes.vault);
     }
 
+    const resolvedLayout = existing?.layoutMode || (baseVault.peakRepo || baseVault.townRepo ? 'dual' : 'youtube');
     const meta = {
       uid,
       authType: 'google_oauth',
@@ -1067,17 +1101,20 @@
       avatarUrl: u.picture || primaryCh.thumb || '',
       accent: existing?.accent || 'tangerine',
       uiMode: existing?.uiMode || 'light',
-      layoutMode: existing?.layoutMode || (baseVault.peakRepo || baseVault.townRepo ? 'dual' : 'youtube'),
+      layoutMode: resolvedLayout,
       hasPin: existing?.hasPin || false,
     };
 
+    const nextRt = payload.refreshToken || baseVault.refreshToken;
     const nextVault = emptyVault({
       ...baseVault,
       displayName: baseVault.displayName || displayName,
-      oauthClientId: pending.clientId || baseVault.oauthClientId,
-      oauthClientSecret: pending.clientSecret || baseVault.oauthClientSecret,
+      oauthClientId: clientId || baseVault.oauthClientId,
+      oauthClientSecret: clientSecret || baseVault.oauthClientSecret,
       accessToken: payload.accessToken || '',
-      refreshToken: payload.refreshToken || baseVault.refreshToken,
+      refreshToken: nextRt,
+      peakRt: baseVault.peakRt || (resolvedLayout === 'clips' ? nextRt : ''),
+      townRt: baseVault.townRt || (resolvedLayout === 'town' ? nextRt : ''),
       ytChannels: chs,
       personalCid: baseVault.personalCid || primaryCh.id || '',
     });
@@ -1097,6 +1134,9 @@
     bridgeSaveVault(meta, nextVault, '');
     toast(`Signed in as ${u.email || u.name}!`);
     enterUnlockedWorkspace(meta, nextVault);
+    if (!payload.refreshToken && !nextVault.refreshToken) {
+      showBanner('Signed in, but Google did not return a Refresh Token. Use Connect Google in Vault to grant offline YouTube access.', false);
+    }
   };
 
   window.app = {
@@ -1626,7 +1666,11 @@
         if (!hasBridge()) { toast('Google OAuth runs inside the Android APK.'); return; }
         state.pendingOAuth = { slot: 'primary', clientId: cid, clientSecret: csec };
         document.getElementById('oauthWaitingBox').classList.remove('hidden');
-        window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+        if (typeof window.ClipForgeBridge.startGoogleLoginSlot === 'function') {
+          window.ClipForgeBridge.startGoogleLoginSlot(cid, csec, 8765, 'primary');
+        } else {
+          window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+        }
         return;
       }
       if (hasBridge() && typeof window.ClipForgeBridge.pickGoogleAccount === 'function') {
@@ -1721,6 +1765,7 @@
 
     startGoogleOAuth(slot) {
       if (!hasBridge()) { toast('Google Login runs inside the Android APK.'); return; }
+      const m = state.activeMeta;
       const v = state.activeVault;
       const cid = (document.getElementById('wsOAuthCidInput')?.value || v?.oauthClientId || '').trim();
       const csec = (document.getElementById('wsOAuthSecInput')?.value || v?.oauthClientSecret || '').trim();
@@ -1728,12 +1773,47 @@
         toast('Enter your Google OAuth Client ID above first');
         return;
       }
+      if (m && v) {
+        // Persist typed Vault fields synchronously so returning from Chrome never wipes them
+        v.oauthClientId = cid;
+        v.oauthClientSecret = csec;
+        const gh = document.getElementById('ghTokenInput')?.value.trim();
+        const ak = document.getElementById('aiKeyInput')?.value.trim();
+        const pl = document.getElementById('peakLabelInput')?.value.trim();
+        const pr = document.getElementById('peakRepoInput')?.value.trim();
+        const tl = document.getElementById('townLabelInput')?.value.trim();
+        const tr = document.getElementById('townRepoInput')?.value.trim();
+        if (gh !== undefined) v.ghToken = gh;
+        if (ak !== undefined) v.aiKey = ak;
+        if (pl) v.peakLabel = pl;
+        if (pr !== undefined) v.peakRepo = pr;
+        if (tl) v.townLabel = tl;
+        if (tr !== undefined) v.townRepo = tr;
+        bridgeSaveVault(m, v, '');
+      }
       state.pendingOAuth = { slot, clientId: cid, clientSecret: csec };
-      document.getElementById('oauthWaitingBox')?.classList.remove('hidden');
-      window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+      state.oauthModalOpen = true;
+      const slotLabel = slot === 'town' ? '3D Stories / Roblox Channel' : 'Clips Channel';
+      openModal(
+        'Waiting for Google Sign-In…',
+        slotLabel,
+        '<p class="help-text" style="margin:0">Complete Google sign-in and permission approval in Chrome. Do not tap Connect again while Chrome is open; you will return automatically.</p>',
+        '<button class="secondary-btn" onclick="app.cancelGoogleOAuth()">Cancel</button>',
+        false
+      );
+      if (typeof window.ClipForgeBridge.startGoogleLoginSlot === 'function') {
+        window.ClipForgeBridge.startGoogleLoginSlot(cid, csec, 8765, slot);
+      } else {
+        window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
+      }
     },
 
     cancelGoogleOAuth() {
+      state.pendingOAuth = null;
+      if (state.oauthModalOpen) {
+        state.oauthModalOpen = false;
+        app.closeModal();
+      }
       if (hasBridge()) window.ClipForgeBridge.cancelGoogleLogin();
       document.getElementById('oauthWaitingBox')?.classList.add('hidden');
     },
@@ -2048,6 +2128,7 @@
 
     closeModal(e) {
       if (e && e.target && e.target.id !== 'modalOverlay') return;
+      state.oauthModalOpen = false;
       document.getElementById('modalOverlay').classList.add('hidden');
       setShield(state.activeTab === 'settings' && state.shieldPreferred);
     },

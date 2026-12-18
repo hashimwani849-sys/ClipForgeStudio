@@ -36,10 +36,12 @@ import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.net.BindException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -48,6 +50,7 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -62,6 +65,14 @@ class MainActivity : Activity() {
 
     @Volatile
     private var activeOAuthSocket: ServerSocket? = null
+
+    private val oauthSessionSeq = AtomicLong(0L)
+
+    @Volatile
+    private var activeOAuthSessionId: Long = 0L
+
+    @Volatile
+    private var cancelledOAuthSessionId: Long = 0L
 
     @Volatile
     private var activeAccountPicker: Boolean = false
@@ -310,9 +321,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun closeOAuthSocket() {
-        try { activeOAuthSocket?.close() } catch (_: Exception) {}
-        activeOAuthSocket = null
+    private fun closeOAuthSocket(expectedServer: ServerSocket? = null) {
+        val sockToClose = if (expectedServer == null) {
+            val s = activeOAuthSocket
+            activeOAuthSocket = null
+            s
+        } else {
+            if (activeOAuthSocket === expectedServer) {
+                activeOAuthSocket = null
+            }
+            expectedServer
+        }
+        try { sockToClose?.close() } catch (_: Exception) {}
     }
 
     private fun openExternalUrl(url: String) {
@@ -421,7 +441,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.3.0")
+                .put("version", "2.3.1")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -760,13 +780,33 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun cancelGoogleLogin() {
+            cancelledOAuthSessionId = activeOAuthSessionId
             closeOAuthSocket()
         }
 
         @JavascriptInterface
         fun startGoogleLogin(clientId: String, clientSecret: String, port: Int) {
+            startGoogleLoginWithSlot(clientId, clientSecret, port, "primary")
+        }
+
+        @JavascriptInterface
+        fun startGoogleLoginSlot(clientId: String, clientSecret: String, port: Int, slot: String) {
+            startGoogleLoginWithSlot(clientId, clientSecret, port, slot)
+        }
+
+        private fun startGoogleLoginWithSlot(clientId: String, clientSecret: String, port: Int, slot: String) {
+            val cleanSlot = if (slot == "clips" || slot == "town") slot else "primary"
+            val sessionId = oauthSessionSeq.incrementAndGet()
+            activeOAuthSessionId = sessionId
+
             executor.execute {
+                val hadOpenSocket = activeOAuthSocket != null
                 closeOAuthSocket()
+                if (hadOpenSocket) {
+                    try { Thread.sleep(120) } catch (_: InterruptedException) {}
+                }
+                if (activeOAuthSessionId != sessionId) return@execute
+
                 val usePort = if (port in 1024..65535) port else 8765
                 val redirectUri = "http://127.0.0.1:$usePort/oauth/youtube/callback"
                 val stateBytes = ByteArray(18)
@@ -794,7 +834,7 @@ class MainActivity : Activity() {
                     "response_type" to "code",
                     "scope" to scopes,
                     "access_type" to "offline",
-                    "prompt" to "consent select_account",
+                    "prompt" to "select_account consent",
                     "code_challenge" to codeChallenge,
                     "code_challenge_method" to "S256",
                     "state" to expectedState
@@ -802,21 +842,41 @@ class MainActivity : Activity() {
                     "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
                 }
 
+                var server: ServerSocket? = null
                 try {
-                    val server = ServerSocket()
-                    server.reuseAddress = true
-                    server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), usePort), 4)
-                    server.soTimeout = 180_000
+                    var boundServer: ServerSocket? = null
+                    for (attempt in 0..2) {
+                        val candidate = ServerSocket()
+                        try {
+                            candidate.reuseAddress = true
+                            candidate.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), usePort), 8)
+                            candidate.soTimeout = 300_000
+                            boundServer = candidate
+                            break
+                        } catch (be: BindException) {
+                            try { candidate.close() } catch (_: Exception) {}
+                            if (attempt == 2) throw be
+                            try { Thread.sleep(250) } catch (_: InterruptedException) {}
+                        }
+                    }
+                    server = boundServer ?: throw BindException("Could not bind OAuth port $usePort")
+                    if (activeOAuthSessionId != sessionId) {
+                        closeOAuthSocket(server)
+                        return@execute
+                    }
                     activeOAuthSocket = server
 
                     runOnUiThread { openExternalUrl(authUrl) }
 
                     var handled = false
-                    while (!handled && !server.isClosed) {
+                    while (!handled && !server.isClosed && activeOAuthSessionId == sessionId) {
                         val sock = server.accept()
                         try {
                             val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
                             val reqLine = reader.readLine() ?: ""
+                            if (reqLine.isBlank()) {
+                                continue
+                            }
                             while (true) {
                                 val line = reader.readLine()
                                 if (line.isNullOrEmpty()) break
@@ -837,12 +897,23 @@ class MainActivity : Activity() {
                             if (!err.isNullOrEmpty()) {
                                 handled = true
                                 sendHttpHtml(sock, 400, "Google Login Cancelled", "Error: ${escapeHtml(err)}. Return to ClipForge Studio.")
-                                emitOAuthResult(JSONObject().put("ok", false).put("error", err))
+                                emitOAuthResult(
+                                    JSONObject()
+                                        .put("ok", false)
+                                        .put("slot", cleanSlot)
+                                        .put("cancelled", err == "access_denied")
+                                        .put("error", err)
+                                )
+                                bringAppToFront()
                                 break
                             }
 
                             val code = params["code"] ?: ""
                             val state = params["state"] ?: ""
+                            if (path != "/oauth/youtube/callback" && code.isEmpty()) {
+                                sendHttpHtml(sock, 404, "Not Found", "")
+                                continue
+                            }
                             if (code.isEmpty() || state != expectedState) {
                                 sendHttpHtml(sock, 400, "Invalid OAuth State", "Please try signing in again from ClipForge Studio.")
                                 continue
@@ -856,6 +927,9 @@ class MainActivity : Activity() {
                                 code,
                                 codeVerifier
                             )
+                            result.put("slot", cleanSlot)
+                            result.put("clientId", clientId.trim())
+                            result.put("clientSecret", clientSecret.trim())
                             if (result.optBoolean("ok", false)) {
                                 val uName = result.optJSONObject("user")?.optString("name", "Creator") ?: "Creator"
                                 sendHttpHtml(
@@ -870,14 +944,40 @@ class MainActivity : Activity() {
                             }
                             emitOAuthResult(result)
                             bringAppToFront()
+                        } catch (_: Exception) {
+                            // Ignore aborted browser pre-connects / broken client sockets while keeping listener alive
                         } finally {
                             try { sock.close() } catch (_: Exception) {}
                         }
                     }
                 } catch (e: Exception) {
-                    emitOAuthResult(JSONObject().put("ok", false).put("error", e.message ?: "OAuth listener closed"))
+                    if (activeOAuthSessionId == sessionId) {
+                        if (cancelledOAuthSessionId == sessionId) {
+                            emitOAuthResult(
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("slot", cleanSlot)
+                                    .put("cancelled", true)
+                                    .put("error", "cancelled")
+                            )
+                        } else if (e is SocketTimeoutException) {
+                            emitOAuthResult(
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("slot", cleanSlot)
+                                    .put("error", "Timed out waiting for Google sign-in. Please tap Connect Google again.")
+                            )
+                        } else {
+                            emitOAuthResult(
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("slot", cleanSlot)
+                                    .put("error", e.message ?: "OAuth listener closed")
+                            )
+                        }
+                    }
                 } finally {
-                    closeOAuthSocket()
+                    closeOAuthSocket(server)
                 }
             }
         }
@@ -978,6 +1078,7 @@ class MainActivity : Activity() {
                 "",
                 0
             )
+            var channelError = ""
             if (chCode in 200..299) {
                 val items = try { JSONObject(chBody).optJSONArray("items") } catch (_: Exception) { null }
                 if (items != null) {
@@ -997,6 +1098,9 @@ class MainActivity : Activity() {
                         )
                     }
                 }
+            } else {
+                val errObj = try { JSONObject(chBody).optJSONObject("error") } catch (_: Exception) { null }
+                channelError = errObj?.optString("message", "")?.ifBlank { "YouTube API HTTP $chCode" } ?: "YouTube API HTTP $chCode"
             }
 
             return JSONObject()
@@ -1006,6 +1110,7 @@ class MainActivity : Activity() {
                 .put("expiresIn", expiresIn)
                 .put("user", userObj)
                 .put("channels", channelsArr)
+                .put("channelError", channelError)
         }
 
         private fun parseQueryParams(query: String): Map<String, String> {
@@ -1052,7 +1157,7 @@ class MainActivity : Activity() {
             connectTimeout = 15000
             readTimeout = 25000
             instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.3.0")
+            setRequestProperty("User-Agent", "ClipForgeStudio-Android/2.3.1")
             val keys = headers.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
