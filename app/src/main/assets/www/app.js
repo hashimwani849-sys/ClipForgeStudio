@@ -1140,6 +1140,10 @@
     const pending = state.pendingOAuth || {};
     state.pendingOAuth = null;
     if (!payload || !payload.ok) {
+      if (payload?.externalHub) {
+        toast('Opened http://127.0.0.1:8765/ in browser');
+        return;
+      }
       if (payload?.cancelled) {
         toast('Google sign-in cancelled');
         return;
@@ -1953,6 +1957,36 @@
       }
     },
 
+    launchLocalhostRefresh(slot = 'clips') {
+      if (!hasBridge()) {
+        window.open('http://127.0.0.1:8765/', '_blank');
+        return;
+      }
+      const m = state.activeMeta;
+      const v = state.activeVault;
+      const cid = (
+        (slot === 'primary' ? document.getElementById('oauthClientIdInput')?.value : document.getElementById('wsOAuthCidInput')?.value)
+        || v?.oauthClientId
+        || ''
+      ).trim();
+      const csec = (
+        (slot === 'primary' ? document.getElementById('oauthClientSecretInput')?.value : document.getElementById('wsOAuthSecInput')?.value)
+        || v?.oauthClientSecret
+        || ''
+      ).trim();
+      if (m && v && cid) {
+        v.oauthClientId = cid;
+        v.oauthClientSecret = csec;
+        bridgeSaveVault(m, v, '');
+      }
+      if (typeof window.ClipForgeBridge.launchLocalhostRefresh === 'function') {
+        state.pendingOAuth = { slot, clientId: cid, clientSecret: csec };
+        window.ClipForgeBridge.launchLocalhostRefresh(cid, csec, 8765, slot);
+      } else {
+        window.ClipForgeBridge.openUrl('http://127.0.0.1:8765/');
+      }
+    },
+
     cancelGoogleOAuth() {
       state.pendingOAuth = null;
       if (state.oauthModalOpen) {
@@ -2105,9 +2139,13 @@
         const cid = v.peakCid || v.ytChannels?.[0]?.id || '';
         const rt = v.peakRt || v.refreshToken || '';
         if (cid && rt) {
-          secretsMap.YT_ACCOUNTS_JSON = JSON.stringify({
-            [`yt_${cid}`]: { channel_id: cid, title: v.peakLabel || 'Clips Channel', refresh_token: rt },
-          });
+          secretsMap.YT_ACCOUNTS_JSON = JSON.stringify([{
+            id: `yt_${cid}`,
+            platform: 'youtube',
+            name: v.peakLabel || 'Clips Channel',
+            added: Math.floor(Date.now() / 1000),
+            refresh_token: rt,
+          }]);
         } else {
           skipped.push(!cid
             ? 'YT_ACCOUNTS_JSON skipped — enter Clips Channel ID or tap Connect Google'

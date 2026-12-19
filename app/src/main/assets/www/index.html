@@ -69,10 +69,11 @@
                 <button class="eye-btn" type="button" onclick="app.toggleEye('oauthClientSecretInput')">👁</button>
               </div>
             </div>
-            <p class="help-text" style="margin:0">
+            <p class="help-text" style="margin:0 0 8px">
               Redirect URI: <code>http://127.0.0.1:8765/oauth/youtube/callback</code>
               <button class="mini-btn" style="margin-left:6px" onclick="app.copyRedirectUri()">Copy</button>
             </p>
+            <button class="secondary-btn" type="button" style="width:100%" onclick="app.launchLocalhostRefresh('primary')">🌐 Launch Localhost Link (127.0.0.1:8765)</button>
           </div>
         </details>
       </div>
@@ -671,12 +672,16 @@
               <label for="wsOAuthCidInput">Google OAuth Client ID</label>
               <input id="wsOAuthCidInput" type="text" placeholder="client-id.apps.googleusercontent.com" autocomplete="off" />
             </div>
-            <div class="form-row">
+            <div class="form-row" style="margin-bottom:0">
               <label for="wsOAuthSecInput">Google OAuth Client Secret</label>
               <div class="secret-wrap">
                 <input id="wsOAuthSecInput" type="password" placeholder="GOCSPX-…" autocomplete="off" />
                 <button class="eye-btn" type="button" onclick="app.toggleEye('wsOAuthSecInput')">👁</button>
               </div>
+            </div>
+            <div class="btn-row" style="margin-top:10px">
+              <button class="secondary-btn" type="button" onclick="app.launchLocalhostRefresh('clips')">🌐 Localhost Refresh (8765)</button>
+              <button class="secondary-btn" type="button" onclick="app.copyRedirectUri()">Copy Callback URI</button>
             </div>
           </div>
 

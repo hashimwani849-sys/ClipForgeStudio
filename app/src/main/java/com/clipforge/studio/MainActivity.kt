@@ -454,7 +454,7 @@ class MainActivity : Activity() {
         fun getAppInfo(): String {
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.3.4")
+                .put("version", "2.4.0")
                 .put("package", packageName)
                 .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
                 .toString()
@@ -804,10 +804,57 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun startGoogleLoginSlot(clientId: String, clientSecret: String, port: Int, slot: String) {
-            startGoogleLoginWithSlot(clientId, clientSecret, port, slot)
+            startGoogleLoginWithSlot(clientId, clientSecret, port, slot, viaLocalhostHub = false)
         }
 
-        private fun startGoogleLoginWithSlot(clientId: String, clientSecret: String, port: Int, slot: String) {
+        @JavascriptInterface
+        fun launchLocalhostRefresh(clientId: String, clientSecret: String, port: Int, slot: String) {
+            val usePort = if (port in 1024..65535) port else 8765
+            val hubUrl = "http://127.0.0.1:$usePort/"
+            executor.execute {
+                // If an external localhost OAuth hub (e.g. Termux/PeakCut) is already listening, launch it directly!
+                val externalRunning = try {
+                    java.net.Socket().use { s ->
+                        s.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), usePort), 350)
+                        true
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (externalRunning && activeOAuthSocket == null) {
+                    runOnUiThread { openExternalUrl(hubUrl) }
+                    emitOAuthResult(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("cancelled", true)
+                            .put("externalHub", true)
+                            .put("error", "external_hub")
+                    )
+                    return@execute
+                }
+                if (clientId.trim().isEmpty()) {
+                    // Open localhost URL even if no Client ID is entered yet (in case user starts external hub or bookmarks it)
+                    runOnUiThread { openExternalUrl(hubUrl) }
+                    emitOAuthResult(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("cancelled", true)
+                            .put("externalHub", true)
+                            .put("error", "Enter Google OAuth Client ID first if using ClipForge built-in server.")
+                    )
+                    return@execute
+                }
+                startGoogleLoginWithSlot(clientId, clientSecret, usePort, slot, viaLocalhostHub = true)
+            }
+        }
+
+        private fun startGoogleLoginWithSlot(
+            clientId: String,
+            clientSecret: String,
+            port: Int,
+            slot: String,
+            viaLocalhostHub: Boolean = false
+        ) {
             val cleanSlot = if (slot == "clips" || slot == "town") slot else "primary"
             val sessionId = oauthSessionSeq.incrementAndGet()
             activeOAuthSessionId = sessionId
@@ -880,7 +927,8 @@ class MainActivity : Activity() {
                     }
                     activeOAuthSocket = server
 
-                    runOnUiThread { openExternalUrl(authUrl) }
+                    val openTarget = if (viaLocalhostHub) "http://127.0.0.1:$usePort/" else authUrl
+                    runOnUiThread { openExternalUrl(openTarget) }
 
                     while (!handled.get() && !server.isClosed && activeOAuthSessionId == sessionId) {
                         val sock = server.accept()
@@ -904,6 +952,21 @@ class MainActivity : Activity() {
 
                                 if (path == "/favicon.ico") {
                                     sendHttpHtml(sock, 404, "Not Found", "")
+                                    return@execute
+                                }
+                                if (path == "/" || path == "/start") {
+                                    if (path == "/start") {
+                                        val resp = "HTTP/1.1 302 Found\r\nLocation: $authUrl\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                        sock.getOutputStream().write(resp.toByteArray(StandardCharsets.UTF_8))
+                                        sock.getOutputStream().flush()
+                                    } else {
+                                        sendHttpHtml(
+                                            sock,
+                                            200,
+                                            "Localhost OAuth Refresh ($usePort)",
+                                            """Tap below to sign in with Google and generate a fresh YouTube Refresh Token cleanly into <b>ClipForge Studio</b>.<p style="margin-top:16px"><a href="/start" style="display:inline-block;padding:12px 20px;background:#FF8B33;color:#2A1A12;border-radius:10px;text-decoration:none;font-weight:700">Continue with Google →</a></p><p style="font-size:12px;color:#84756D;margin-top:12px">Redirect URI: <code>${escapeHtml(redirectUri)}</code></p>"""
+                                        )
+                                    }
                                     return@execute
                                 }
 
