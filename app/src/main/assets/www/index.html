@@ -683,6 +683,9 @@
               <button class="secondary-btn" type="button" onclick="app.launchLocalhostRefresh('clips')">🌐 Localhost Refresh (8765)</button>
               <button class="secondary-btn" type="button" onclick="app.copyRedirectUri()">Copy Callback URI</button>
             </div>
+            <p class="help-text" style="margin:8px 0 0">
+              Using Google OAuth in <b>Testing</b> mode? Add every tester Gmail under <b>Google Cloud Console → Audience → Test users</b> &amp; whitelist <code>http://127.0.0.1:8765/oauth/youtube/callback</code>.
+            </p>
           </div>
 
           <div class="card">

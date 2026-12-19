@@ -75,6 +75,19 @@ class MainActivity : Activity() {
     @Volatile
     private var cancelledOAuthSessionId: Long = 0L
 
+    private data class PendingOAuth(
+        val sessionId: Long,
+        val slot: String,
+        val clientId: String,
+        val clientSecret: String,
+        val redirectUri: String,
+        val expectedState: String,
+        val codeVerifier: String
+    )
+
+    @Volatile
+    private var pendingOAuth: PendingOAuth? = null
+
     @Volatile
     private var activeAccountPicker: Boolean = false
 
@@ -248,6 +261,14 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val uri = intent?.data
+        if (uri != null && uri.scheme == "clipforge" && uri.host == "oauth") {
+            val code = uri.getQueryParameter("code").orEmpty()
+            val pending = pendingOAuth
+            if (code.isNotEmpty() && pending != null) {
+                finishOAuthCodeManual(uri.toString())
+            }
+        }
     }
 
     override fun onResume() {
@@ -346,6 +367,26 @@ class MainActivity : Activity() {
             expectedServer
         }
         try { sockToClose?.close() } catch (_: Exception) {}
+        if (activeOAuthSocket == null) {
+            OAuthKeepAliveService.stop(this)
+        }
+    }
+
+    private fun openOAuthInCustomTab(url: String) {
+        try {
+            val ctIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                val extras = Bundle().apply {
+                    putBinder("android.support.customtabs.extra.SESSION", null)
+                }
+                putExtras(extras)
+                putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#1E1612"))
+                putExtra("android.support.customtabs.extra.SHOW_TITLE", true)
+                addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
+            }
+            startActivity(ctIntent)
+        } catch (_: Exception) {
+            openExternalUrl(url)
+        }
     }
 
     private fun openExternalUrl(url: String) {
@@ -794,7 +835,13 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun cancelGoogleLogin() {
             cancelledOAuthSessionId = activeOAuthSessionId
+            pendingOAuth = null
             closeOAuthSocket()
+        }
+
+        @JavascriptInterface
+        fun completeOAuthFromUrl(callbackUrl: String) {
+            finishOAuthCodeManual(callbackUrl)
         }
 
         @JavascriptInterface
@@ -926,9 +973,19 @@ class MainActivity : Activity() {
                         return@execute
                     }
                     activeOAuthSocket = server
+                    pendingOAuth = PendingOAuth(
+                        sessionId = sessionId,
+                        slot = cleanSlot,
+                        clientId = clientId.trim(),
+                        clientSecret = clientSecret.trim(),
+                        redirectUri = redirectUri,
+                        expectedState = expectedState,
+                        codeVerifier = codeVerifier
+                    )
+                    OAuthKeepAliveService.start(this@MainActivity)
 
                     val openTarget = if (viaLocalhostHub) "http://127.0.0.1:$usePort/" else authUrl
-                    runOnUiThread { openExternalUrl(openTarget) }
+                    runOnUiThread { openOAuthInCustomTab(openTarget) }
 
                     while (!handled.get() && !server.isClosed && activeOAuthSessionId == sessionId) {
                         val sock = server.accept()
@@ -1019,27 +1076,19 @@ class MainActivity : Activity() {
                                     "Returning to <b>ClipForge Studio</b> to finish encrypted token sync…",
                                     returnToApp = true
                                 )
-                                try { sock.close() } catch (_: Exception) {}
+                                closeClientSocketCleanly(sock)
                                 closeOAuthSocket(server)
                                 bringAppToFront()
-                                emitJsCallback(
-                                    "__onGoogleOAuthProgress",
-                                    JSONObject().put("slot", cleanSlot).put("stage", "Exchanging Google token…")
+                                val currentPending = pendingOAuth ?: PendingOAuth(
+                                    sessionId = sessionId,
+                                    slot = cleanSlot,
+                                    clientId = clientId.trim(),
+                                    clientSecret = clientSecret.trim(),
+                                    redirectUri = redirectUri,
+                                    expectedState = expectedState,
+                                    codeVerifier = codeVerifier
                                 )
-
-                                try { Thread.sleep(150) } catch (_: InterruptedException) {}
-                                val result = exchangeGoogleCode(
-                                    clientId.trim(),
-                                    clientSecret.trim(),
-                                    redirectUri,
-                                    code,
-                                    codeVerifier
-                                )
-                                result.put("slot", cleanSlot)
-                                result.put("clientId", clientId.trim())
-                                result.put("clientSecret", clientSecret.trim())
-                                emitOAuthResult(result)
-                                bringAppToFront()
+                                completePendingTokenExchange(currentPending, code)
                             } catch (_: Exception) {
                                 // Ignore aborted browser pre-connects / timeouts while keeping listener alive
                             } finally {
@@ -1117,116 +1166,9 @@ class MainActivity : Activity() {
             emitJsCallback("__onGoogleOAuthComplete", payload)
         }
 
-        private fun exchangeGoogleCode(
-            clientId: String,
-            clientSecret: String,
-            redirectUri: String,
-            code: String,
-            codeVerifier: String
-        ): JSONObject {
-            val formPairs = mutableListOf(
-                "code" to code,
-                "client_id" to clientId,
-                "redirect_uri" to redirectUri,
-                "grant_type" to "authorization_code",
-                "code_verifier" to codeVerifier
-            )
-            if (clientSecret.isNotEmpty()) formPairs.add("client_secret" to clientSecret)
-            val formBody = formPairs.joinToString("&") { (k, v) ->
-                "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
-            }
-            val headers = JSONObject().put("Content-Type", "application/x-www-form-urlencoded")
-            val (tokCode, tokBody) = executeHttpWithRedirects(
-                "https://oauth2.googleapis.com/token",
-                "POST",
-                headers,
-                formBody,
-                0
-            )
-            val tokJson = try { JSONObject(tokBody) } catch (_: Exception) { JSONObject() }
-            if (tokCode !in 200..299 || !tokJson.has("access_token")) {
-                val err = tokJson.optString("error_description", tokJson.optString("error", "HTTP $tokCode"))
-                return JSONObject().put("ok", false).put("error", err)
-            }
-
-            val accessToken = tokJson.getString("access_token")
-            val refreshToken = tokJson.optString("refresh_token", "")
-            val expiresIn = tokJson.optLong("expires_in", 3600L)
-
-            val authHeaders = JSONObject().put("Authorization", "Bearer $accessToken")
-            val (uCode, uBody) = executeHttpWithRedirects(
-                "https://www.googleapis.com/oauth2/v2/userinfo",
-                "GET",
-                authHeaders,
-                "",
-                0
-            )
-            val userObj = if (uCode in 200..299) {
-                try { JSONObject(uBody) } catch (_: Exception) { JSONObject() }
-            } else {
-                JSONObject()
-            }
-
-            val channelsArr = JSONArray()
-            val (chCode, chBody) = executeHttpWithRedirects(
-                "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",
-                "GET",
-                authHeaders,
-                "",
-                0
-            )
-            var channelError = ""
-            if (chCode in 200..299) {
-                val items = try { JSONObject(chBody).optJSONArray("items") } catch (_: Exception) { null }
-                if (items != null) {
-                    for (i in 0 until items.length()) {
-                        val it = items.getJSONObject(i)
-                        val snip = it.optJSONObject("snippet") ?: JSONObject()
-                        val stats = it.optJSONObject("statistics") ?: JSONObject()
-                        channelsArr.put(
-                            JSONObject()
-                                .put("id", it.optString("id", ""))
-                                .put("title", snip.optString("title", "YouTube Channel"))
-                                .put("customUrl", snip.optString("customUrl", ""))
-                                .put("thumb", snip.optJSONObject("thumbnails")?.optJSONObject("default")?.optString("url", "") ?: "")
-                                .put("subs", stats.optString("subscriberCount", "0"))
-                                .put("views", stats.optString("viewCount", "0"))
-                                .put("videos", stats.optString("videoCount", "0"))
-                        )
-                    }
-                }
-            } else {
-                val errObj = try { JSONObject(chBody).optJSONObject("error") } catch (_: Exception) { null }
-                channelError = errObj?.optString("message", "")?.ifBlank { "YouTube API HTTP $chCode" } ?: "YouTube API HTTP $chCode"
-            }
-
-            return JSONObject()
-                .put("ok", true)
-                .put("accessToken", accessToken)
-                .put("refreshToken", refreshToken)
-                .put("expiresIn", expiresIn)
-                .put("user", userObj)
-                .put("channels", channelsArr)
-                .put("channelError", channelError)
-        }
-
-        private fun parseQueryParams(query: String): Map<String, String> {
-            val map = mutableMapOf<String, String>()
-            if (query.isBlank()) return map
-            for (pair in query.split("&")) {
-                val idx = pair.indexOf('=')
-                if (idx > 0) {
-                    val k = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-                    val v = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
-                    map[k] = v
-                }
-            }
-            return map
-        }
-
         private fun sendHttpHtml(sock: java.net.Socket, status: Int, title: String, msg: String, returnToApp: Boolean = false) {
             val redirectSnippet = if (returnToApp) {
-                """<p style="margin-top:18px"><a href="clipforge://oauth" style="display:inline-block;padding:10px 18px;background:#FF8B33;color:#2A1A12;border-radius:10px;text-decoration:none;font-weight:700">Open ClipForge Studio</a></p><script>setTimeout(function(){window.location.href='clipforge://oauth';},250);</script>"""
+                """<p style="margin-top:18px"><a href="clipforge://oauth" style="display:inline-block;padding:12px 20px;background:#FF8B33;color:#2A1A12;border-radius:10px;text-decoration:none;font-weight:700">Return to ClipForge Studio →</a></p><script>window.location.replace('clipforge://oauth');setTimeout(function(){window.location.href='clipforge://oauth';},250);</script>"""
             } else ""
             val html = """<!doctype html><html><body style="background:#1E1612;color:#F4EEEA;font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #3A2E27;border-radius:16px"><h2>$title</h2><p style="color:#A99A91">$msg</p>$redirectSnippet</body></html>"""
             val bodyBytes = html.toByteArray(StandardCharsets.UTF_8)
@@ -1238,9 +1180,180 @@ class MainActivity : Activity() {
             os.flush()
         }
 
+        private fun closeClientSocketCleanly(sock: java.net.Socket) {
+            try { sock.shutdownOutput() } catch (_: Exception) {}
+            try { Thread.sleep(60) } catch (_: InterruptedException) {}
+            try { sock.close() } catch (_: Exception) {}
+        }
+
         private fun escapeHtml(s: String): String {
             return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         }
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        if (query.isBlank()) return map
+        for (pair in query.split("&")) {
+            val idx = pair.indexOf('=')
+            if (idx > 0) {
+                val k = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
+                val v = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+                map[k] = v
+            }
+        }
+        return map
+    }
+
+    private fun completePendingTokenExchange(pending: PendingOAuth, code: String) {
+        pendingOAuth = null
+        emitJsCallback(
+            "__onGoogleOAuthProgress",
+            JSONObject().put("slot", pending.slot).put("stage", "Exchanging Google token…")
+        )
+        try { Thread.sleep(100) } catch (_: InterruptedException) {}
+        val result = exchangeGoogleCode(
+            pending.clientId,
+            pending.clientSecret,
+            pending.redirectUri,
+            code,
+            pending.codeVerifier
+        )
+        result.put("slot", pending.slot)
+        result.put("clientId", pending.clientId)
+        result.put("clientSecret", pending.clientSecret)
+        emitJsCallback("__onGoogleOAuthComplete", result)
+        bringAppToFront()
+    }
+
+    private fun finishOAuthCodeManual(rawUrl: String) {
+        executor.execute {
+            val pending = pendingOAuth
+            if (pending == null) {
+                emitJsCallback(
+                    "__onGoogleOAuthComplete",
+                    JSONObject().put("ok", false).put("error", "No active Google sign-in session. Tap Connect Google first.")
+                )
+                return@execute
+            }
+            val qIdx = rawUrl.indexOf('?')
+            val queryStr = if (qIdx >= 0) rawUrl.substring(qIdx + 1) else rawUrl
+            val params = parseQueryParams(queryStr)
+            val err = params["error"]
+            val code = params["code"] ?: ""
+            val state = params["state"] ?: ""
+            if (!err.isNullOrEmpty()) {
+                pendingOAuth = null
+                closeOAuthSocket()
+                emitJsCallback(
+                    "__onGoogleOAuthComplete",
+                    JSONObject().put("ok", false).put("slot", pending.slot).put("error", err)
+                )
+                return@execute
+            }
+            if (code.isEmpty() || (state.isNotEmpty() && state != pending.expectedState)) {
+                emitJsCallback(
+                    "__onGoogleOAuthComplete",
+                    JSONObject().put("ok", false).put("error", "Missing or invalid callback code/state in pasted URL.")
+                )
+                return@execute
+            }
+            closeOAuthSocket()
+            completePendingTokenExchange(pending, code)
+        }
+    }
+
+    private fun exchangeGoogleCode(
+        clientId: String,
+        clientSecret: String,
+        redirectUri: String,
+        code: String,
+        codeVerifier: String
+    ): JSONObject {
+        val formPairs = mutableListOf(
+            "code" to code,
+            "client_id" to clientId,
+            "redirect_uri" to redirectUri,
+            "grant_type" to "authorization_code",
+            "code_verifier" to codeVerifier
+        )
+        if (clientSecret.isNotEmpty()) formPairs.add("client_secret" to clientSecret)
+        val formBody = formPairs.joinToString("&") { (k, v) ->
+            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
+        val headers = JSONObject().put("Content-Type", "application/x-www-form-urlencoded")
+        val (tokCode, tokBody) = executeHttpWithRedirects(
+            "https://oauth2.googleapis.com/token",
+            "POST",
+            headers,
+            formBody,
+            0
+        )
+        val tokJson = try { JSONObject(tokBody) } catch (_: Exception) { JSONObject() }
+        if (tokCode !in 200..299 || !tokJson.has("access_token")) {
+            val err = tokJson.optString("error_description", tokJson.optString("error", "HTTP $tokCode"))
+            return JSONObject().put("ok", false).put("error", err)
+        }
+
+        val accessToken = tokJson.getString("access_token")
+        val refreshToken = tokJson.optString("refresh_token", "")
+        val expiresIn = tokJson.optLong("expires_in", 3600L)
+
+        val authHeaders = JSONObject().put("Authorization", "Bearer $accessToken")
+        val (uCode, uBody) = executeHttpWithRedirects(
+            "https://www.googleapis.com/oauth2/v2/userinfo",
+            "GET",
+            authHeaders,
+            "",
+            0
+        )
+        val userObj = if (uCode in 200..299) {
+            try { JSONObject(uBody) } catch (_: Exception) { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
+        val channelsArr = JSONArray()
+        val (chCode, chBody) = executeHttpWithRedirects(
+            "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",
+            "GET",
+            authHeaders,
+            "",
+            0
+        )
+        var channelError = ""
+        if (chCode in 200..299) {
+            val items = try { JSONObject(chBody).optJSONArray("items") } catch (_: Exception) { null }
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    val it = items.getJSONObject(i)
+                    val snip = it.optJSONObject("snippet") ?: JSONObject()
+                    val stats = it.optJSONObject("statistics") ?: JSONObject()
+                    channelsArr.put(
+                        JSONObject()
+                            .put("id", it.optString("id", ""))
+                            .put("title", snip.optString("title", "YouTube Channel"))
+                            .put("customUrl", snip.optString("customUrl", ""))
+                            .put("thumb", snip.optJSONObject("thumbnails")?.optJSONObject("default")?.optString("url", "") ?: "")
+                            .put("subs", stats.optString("subscriberCount", "0"))
+                            .put("views", stats.optString("viewCount", "0"))
+                            .put("videos", stats.optString("videoCount", "0"))
+                    )
+                }
+            }
+        } else {
+            val errObj = try { JSONObject(chBody).optJSONObject("error") } catch (_: Exception) { null }
+            channelError = errObj?.optString("message", "")?.ifBlank { "YouTube API HTTP $chCode" } ?: "YouTube API HTTP $chCode"
+        }
+
+        return JSONObject()
+            .put("ok", true)
+            .put("accessToken", accessToken)
+            .put("refreshToken", refreshToken)
+            .put("expiresIn", expiresIn)
+            .put("user", userObj)
+            .put("channels", channelsArr)
+            .put("channelError", channelError)
     }
 
     private fun executeHttpWithRedirects(

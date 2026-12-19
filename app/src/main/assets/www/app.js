@@ -1946,7 +1946,14 @@
       openModal(
         'Waiting for Google Sign-In…',
         slotLabel,
-        '<p class="help-text" style="margin:0">Complete Google sign-in and permission approval in Chrome. Do not tap Connect again while Chrome is open; you will return automatically.</p>',
+        `<p class="help-text" style="margin:0">Approve permissions in the Google popup — it will return automatically.</p>
+         <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+           <label for="oauthCallbackUrlInput" style="font-size:11px;color:var(--dim)">If browser sticks on 127.0.0.1, copy its address bar URL &amp; paste below:</label>
+           <div style="display:flex;gap:6px;margin-top:6px">
+             <input id="oauthCallbackUrlInput" type="url" placeholder="http://127.0.0.1:8765/oauth/youtube/callback?code=…" style="flex:1;font-size:12px" />
+             <button class="mini-btn" type="button" onclick="app.finishOAuthFromUrl()">Finish</button>
+           </div>
+         </div>`,
         '<button class="secondary-btn" onclick="app.cancelGoogleOAuth()">Cancel</button>',
         false
       );
@@ -1955,6 +1962,16 @@
       } else {
         window.ClipForgeBridge.startGoogleLogin(cid, csec, 8765);
       }
+    },
+
+    finishOAuthFromUrl() {
+      const url = (document.getElementById('oauthCallbackUrlInput')?.value || '').trim();
+      if (!url) { toast('Paste the 127.0.0.1 callback URL from Chrome first'); return; }
+      if (!hasBridge() || typeof window.ClipForgeBridge.completeOAuthFromUrl !== 'function') {
+        toast('Requires Android APK v2.5+');
+        return;
+      }
+      window.ClipForgeBridge.completeOAuthFromUrl(url);
     },
 
     launchLocalhostRefresh(slot = 'clips') {
