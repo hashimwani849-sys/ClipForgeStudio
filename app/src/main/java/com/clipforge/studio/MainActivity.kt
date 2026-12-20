@@ -3,6 +3,7 @@ package com.clipforge.studio
 import android.accounts.AccountManager
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.backup.BackupManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -58,6 +59,7 @@ import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 class MainActivity : Activity() {
 
@@ -92,10 +94,22 @@ class MainActivity : Activity() {
     private var activeAccountPicker: Boolean = false
 
     @Volatile
+    private var activeSystemPicker: Boolean = false
+
+    @Volatile
     private var unlockedUid: String? = null
 
     @Volatile
     private var unlockedHasPin: Boolean = false
+
+    @Volatile
+    private var unlockedPin: String? = null
+
+    @Volatile
+    private var pendingExportPassphrase: String? = null
+
+    @Volatile
+    private var pendingExportUid: String? = null
 
     @Volatile
     private var backgroundedAtMs: Long = 0L
@@ -110,10 +124,13 @@ class MainActivity : Activity() {
         private const val KEY_ALIAS = "clipforge_master_aes_v1"
         private const val PREF_INDEX = "clipforge_profile_index_v2"
         private const val PREF_VAULTS = "clipforge_encrypted_vaults_v2"
+        private const val PREF_CLOUD_BACKUP = "clipforge_cloud_backup_v1"
         private const val AUTO_LOCK_MS = 180_000L
         private const val PBKDF2_ITERATIONS = 100_000
         private const val APP_HOST = "clipforge.local"
         private const val REQ_GOOGLE_PICKER = 9101
+        private const val REQ_EXPORT_BACKUP = 9102
+        private const val REQ_IMPORT_BACKUP = 9103
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -253,7 +270,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        if (unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker) {
+        if (unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker && !activeSystemPicker) {
             backgroundedAtMs = System.currentTimeMillis()
         }
     }
@@ -282,10 +299,11 @@ class MainActivity : Activity() {
         }
         val pausedAt = backgroundedAtMs
         backgroundedAtMs = 0L
-        if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker) {
+        if (pausedAt > 0L && unlockedUid != null && unlockedHasPin && activeOAuthSocket == null && !activeAccountPicker && !activeSystemPicker) {
             if (System.currentTimeMillis() - pausedAt > AUTO_LOCK_MS) {
                 unlockedUid = null
                 unlockedHasPin = false
+                unlockedPin = null
                 webView?.evaluateJavascript("window.__onSessionAutoLocked && window.__onSessionAutoLocked();", null)
             }
         }
@@ -312,6 +330,82 @@ class MainActivity : Activity() {
                 payload.put("ok", false).put("cancelled", true).put("error", "cancelled")
             }
             emitJsCallback("__onGoogleAccountPicked", payload)
+            return
+        }
+        if (requestCode == REQ_EXPORT_BACKUP) {
+            activeSystemPicker = false
+            val pass = pendingExportPassphrase
+            val uid = pendingExportUid
+            pendingExportPassphrase = null
+            pendingExportUid = null
+            if (resultCode == RESULT_OK && data?.data != null && !pass.isNullOrEmpty() && !uid.isNullOrEmpty()) {
+                val uri = data.data!!
+                executor.execute {
+                    try {
+                        try {
+                            contentResolver.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            )
+                        } catch (_: Exception) {}
+                        writeEncryptedBackupFile(uri, uid, pass)
+                        saveAutoSyncBackupTarget(uid, uri.toString(), pass)
+                        emitJsCallback(
+                            "__onBackupResult",
+                            JSONObject()
+                                .put("ok", true)
+                                .put("action", "export")
+                                .put("autoSync", true)
+                        )
+                    } catch (e: Exception) {
+                        emitJsCallback(
+                            "__onBackupResult",
+                            JSONObject()
+                                .put("ok", false)
+                                .put("action", "export")
+                                .put("error", e.message ?: "Export failed")
+                        )
+                    }
+                }
+            } else {
+                emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "export").put("cancelled", true))
+            }
+            return
+        }
+        if (requestCode == REQ_IMPORT_BACKUP) {
+            activeSystemPicker = false
+            if (resultCode == RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                executor.execute {
+                    try {
+                        val raw = contentResolver.openInputStream(uri)?.use {
+                            it.bufferedReader(StandardCharsets.UTF_8).readText()
+                        } ?: throw RuntimeException("Could not read selected file")
+                        val env = JSONObject(raw)
+                        if (env.optString("format") != "clipforge-vault-backup") {
+                            throw RuntimeException("Not a valid ClipForge Studio (.cfvault) backup file")
+                        }
+                        emitJsCallback(
+                            "__onBackupResult",
+                            JSONObject()
+                                .put("ok", true)
+                                .put("action", "need_passphrase")
+                                .put("uri", uri.toString())
+                                .put("emailHints", env.optJSONArray("emailHints") ?: JSONArray())
+                        )
+                    } catch (e: Exception) {
+                        emitJsCallback(
+                            "__onBackupResult",
+                            JSONObject()
+                                .put("ok", false)
+                                .put("action", "import")
+                                .put("error", e.message ?: "Invalid backup file")
+                        )
+                    }
+                }
+            } else {
+                emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "import").put("cancelled", true))
+            }
         }
     }
 
@@ -338,6 +432,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         unlockedUid = null
         unlockedHasPin = false
+        unlockedPin = null
         closeOAuthSocket()
         executor.shutdownNow()
         webView?.destroy()
@@ -487,17 +582,159 @@ class MainActivity : Activity() {
             .edit()
             .putString("profiles", arr.toString())
             .apply()
+        notifyAndroidBackup()
+    }
+
+    private fun notifyAndroidBackup() {
+        try {
+            BackupManager.dataChanged(packageName)
+        } catch (_: Throwable) {}
+    }
+
+    private fun derivePortableAesKey(secret: String, salt: ByteArray, iterations: Int = PBKDF2_ITERATIONS): SecretKeySpec {
+        val spec = PBEKeySpec(secret.toCharArray(), salt, iterations, 256)
+        val skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return SecretKeySpec(skf.generateSecret(spec).encoded, "AES")
+    }
+
+    private fun encryptPortableJson(plaintext: String, secret: String): JSONObject {
+        val salt = ByteArray(16)
+        SecureRandom().nextBytes(salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, derivePortableAesKey(secret, salt))
+        val cipherBytes = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
+        return JSONObject()
+            .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .put("iterations", PBKDF2_ITERATIONS)
+            .put("cipher", Base64.encodeToString(cipherBytes, Base64.NO_WRAP))
+    }
+
+    private fun decryptPortableJson(envelope: JSONObject, secret: String): String {
+        val salt = Base64.decode(envelope.getString("salt"), Base64.NO_WRAP)
+        val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
+        val iter = envelope.optInt("iterations", PBKDF2_ITERATIONS)
+        val cipherBytes = Base64.decode(envelope.getString("cipher"), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, derivePortableAesKey(secret, salt, iter), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
+    }
+
+    private fun cloudBackupPassphrase(uid: String, email: String, hasPin: Boolean, pin: String): String {
+        return if (hasPin && pin.isNotEmpty()) {
+            "cf_pin|$uid|$pin"
+        } else {
+            "cf_auto|$uid|${email.trim().lowercase()}"
+        }
+    }
+
+    private fun syncCloudBackupForProfile(meta: JSONObject, vaultJson: String, pinSecret: String) {
+        val uid = meta.optString("uid", "")
+        if (uid.isEmpty()) return
+        val hasPin = meta.optBoolean("hasPin", false)
+        if (hasPin && pinSecret.isEmpty()) return
+        val secret = cloudBackupPassphrase(uid, meta.optString("email", ""), hasPin, pinSecret)
+        val payload = JSONObject().put("meta", meta).put("vault", JSONObject(vaultJson)).toString()
+        val envelope = encryptPortableJson(payload, secret)
+        getSharedPreferences(PREF_CLOUD_BACKUP, Context.MODE_PRIVATE)
+            .edit()
+            .putString("backup_$uid", envelope.toString())
+            .apply()
+        notifyAndroidBackup()
+    }
+
+    private fun restoreFromCloudBackup(uid: String, meta: JSONObject, pin: String): JSONObject? {
+        val raw = getSharedPreferences(PREF_CLOUD_BACKUP, Context.MODE_PRIVATE)
+            .getString("backup_$uid", "") ?: ""
+        if (raw.isEmpty()) return null
+        val env = JSONObject(raw)
+        val secret = cloudBackupPassphrase(uid, meta.optString("email", ""), meta.optBoolean("hasPin", false), pin)
+        val plain = decryptPortableJson(env, secret)
+        val decoded = JSONObject(plain)
+        return decoded.optJSONObject("vault") ?: JSONObject()
+    }
+
+    private fun saveAutoSyncBackupTarget(uid: String, uriStr: String, passphrase: String) {
+        getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("auto_uri_$uid", encryptString(uriStr))
+            .putString("auto_pass_$uid", encryptString(passphrase))
+            .apply()
+    }
+
+    private fun hasAutoSyncBackupTarget(uid: String): Boolean {
+        val prefs = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+        return !prefs.getString("auto_uri_$uid", "").isNullOrEmpty()
+    }
+
+    private fun tryAutoSyncLinkedBackupFile(uid: String) {
+        executor.execute {
+            try {
+                val prefs = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                val encUri = prefs.getString("auto_uri_$uid", "") ?: ""
+                val encPass = prefs.getString("auto_pass_$uid", "") ?: ""
+                if (encUri.isEmpty() || encPass.isEmpty()) return@execute
+                writeEncryptedBackupFile(Uri.parse(decryptString(encUri)), uid, decryptString(encPass))
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun writeEncryptedBackupFile(uri: Uri, uid: String, passphrase: String) {
+        val arr = readProfileIndex()
+        var targetMeta: JSONObject? = null
+        for (i in 0 until arr.length()) {
+            if (arr.getJSONObject(i).optString("uid") == uid) {
+                targetMeta = arr.getJSONObject(i)
+                break
+            }
+        }
+        val metaObj = targetMeta ?: throw RuntimeException("Active workspace not found")
+        val encVault = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE).getString("vault_$uid", "") ?: ""
+        val vaultObj = if (encVault.isNotEmpty()) JSONObject(decryptString(encVault)) else JSONObject()
+        val innerPayload = JSONObject()
+            .put("profiles", JSONArray().put(metaObj))
+            .put("vaults", JSONObject().put(uid, vaultObj))
+            .toString()
+        val encrypted = encryptPortableJson(innerPayload, passphrase)
+        val out = JSONObject()
+            .put("format", "clipforge-vault-backup")
+            .put("version", 1)
+            .put("createdAt", System.currentTimeMillis())
+            .put("profilesCount", 1)
+            .put("emailHints", JSONArray().put(metaObj.optString("email", "")))
+            .put("salt", encrypted.getString("salt"))
+            .put("iv", encrypted.getString("iv"))
+            .put("iterations", encrypted.getInt("iterations"))
+            .put("cipher", encrypted.getString("cipher"))
+
+        val os = contentResolver.openOutputStream(uri, "wt")
+            ?: contentResolver.openOutputStream(uri)
+            ?: throw RuntimeException("Cannot open backup file for writing")
+        os.use {
+            it.write(out.toString(2).toByteArray(StandardCharsets.UTF_8))
+            it.flush()
+        }
     }
 
     inner class ClipForgeBridge {
 
         @JavascriptInterface
         fun getAppInfo(): String {
+            val ver = try {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.6.0"
+            } catch (_: Exception) {
+                "2.6.0"
+            }
+            val uid = unlockedUid ?: ""
+            val hasFileSync = if (uid.isNotEmpty()) hasAutoSyncBackupTarget(uid) else false
             return JSONObject()
                 .put("name", "ClipForge Studio")
-                .put("version", "2.4.0")
+                .put("version", ver)
                 .put("package", packageName)
-                .put("encryption", "Keystore-AES256 + PBKDF2 + Libsodium")
+                .put("encryption", "Keystore-AES256 + PBKDF2 + CloudBackup")
+                .put("autoBackupEnabled", true)
+                .put("fileSyncLinked", hasFileSync)
                 .toString()
         }
 
@@ -588,11 +825,24 @@ class MainActivity : Activity() {
                 if (existingIdx >= 0) arr.put(existingIdx, entry) else arr.put(entry)
                 writeProfileIndex(arr)
 
+                val effectivePinForBackup = when {
+                    newPin == "__REMOVE_PIN__" -> ""
+                    newPin.isNotEmpty() -> newPin
+                    else -> unlockedPin ?: ""
+                }
+                if (newPin == "__REMOVE_PIN__") unlockedPin = ""
+                else if (newPin.isNotEmpty()) unlockedPin = newPin
+
                 val encVault = encryptString(vaultJson)
                 getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
                     .edit()
                     .putString("vault_$uid", encVault)
                     .apply()
+
+                try {
+                    syncCloudBackupForProfile(entry, vaultJson, effectivePinForBackup)
+                } catch (_: Exception) {}
+                tryAutoSyncLinkedBackupFile(uid)
 
                 getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
                     .edit()
@@ -647,10 +897,42 @@ class MainActivity : Activity() {
 
                 val enc = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
                     .getString("vault_$uid", "") ?: ""
-                val vault = if (enc.isNotEmpty()) JSONObject(decryptString(enc)) else JSONObject()
+                var restoredFromCloud = false
+                val vault = if (enc.isNotEmpty()) {
+                    try {
+                        JSONObject(decryptString(enc))
+                    } catch (_: Exception) {
+                        val cloudVault = restoreFromCloudBackup(uid, meta, pin)
+                            ?: throw RuntimeException("Vault could not be decrypted after reinstall; restore from .cfvault backup.")
+                        restoredFromCloud = true
+                        cloudVault
+                    }
+                } else {
+                    val cloudVault = restoreFromCloudBackup(uid, meta, pin)
+                    if (cloudVault != null) {
+                        restoredFromCloud = true
+                        cloudVault
+                    } else {
+                        JSONObject()
+                    }
+                }
+
+                if (restoredFromCloud || (vault.length() > 0 && getSharedPreferences(PREF_CLOUD_BACKUP, Context.MODE_PRIVATE).getString("backup_$uid", "").isNullOrEmpty())) {
+                    val vaultStr = vault.toString()
+                    if (restoredFromCloud) {
+                        getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("vault_$uid", encryptString(vaultStr))
+                            .apply()
+                    }
+                    try {
+                        syncCloudBackupForProfile(meta, vaultStr, if (meta.optBoolean("hasPin", false)) pin else "")
+                    } catch (_: Exception) {}
+                }
 
                 unlockedUid = uid
                 unlockedHasPin = meta.optBoolean("hasPin", false)
+                unlockedPin = if (unlockedHasPin) pin else ""
                 getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
                     .edit()
                     .putString("last_uid", uid)
@@ -659,6 +941,7 @@ class MainActivity : Activity() {
                 JSONObject()
                     .put("ok", true)
                     .put("hasPin", unlockedHasPin)
+                    .put("restoredFromBackup", restoredFromCloud)
                     .put("vault", vault)
                     .toString()
             } catch (e: Exception) {
@@ -670,8 +953,153 @@ class MainActivity : Activity() {
         fun lockSession() {
             unlockedUid = null
             unlockedHasPin = false
+            unlockedPin = null
             backgroundedAtMs = 0L
             runOnUiThread { webView?.clearFormData() }
+        }
+
+        @JavascriptInterface
+        fun exportBackupFile(passphrase: String) {
+            val uid = unlockedUid
+            if (uid.isNullOrEmpty()) {
+                emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "export").put("error", "Unlock a workspace first"))
+                return
+            }
+            if (passphrase.trim().length < 4) {
+                emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "export").put("error", "Use at least 4 characters for your Backup Password"))
+                return
+            }
+            pendingExportUid = uid
+            pendingExportPassphrase = passphrase.trim()
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "ClipForge-Studio-Backup.cfvault")
+                    }
+                    activeSystemPicker = true
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_EXPORT_BACKUP)
+                } catch (e: Exception) {
+                    activeSystemPicker = false
+                    pendingExportUid = null
+                    pendingExportPassphrase = null
+                    emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "export").put("error", e.message ?: "Cannot open file saver"))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun importBackupFile() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    activeSystemPicker = true
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_IMPORT_BACKUP)
+                } catch (e: Exception) {
+                    activeSystemPicker = false
+                    emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "import").put("error", e.message ?: "Cannot open file picker"))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun completeRestoreFromUri(uriStr: String, passphrase: String) {
+            executor.execute {
+                try {
+                    val uri = Uri.parse(uriStr)
+                    val raw = contentResolver.openInputStream(uri)?.use {
+                        it.bufferedReader(StandardCharsets.UTF_8).readText()
+                    } ?: throw RuntimeException("Cannot read selected backup file")
+                    val env = JSONObject(raw)
+                    if (env.optString("format") != "clipforge-vault-backup") {
+                        throw RuntimeException("Unsupported backup file")
+                    }
+                    val plain = decryptPortableJson(env, passphrase.trim())
+                    val bundle = JSONObject(plain)
+                    val restoredProfiles = bundle.optJSONArray("profiles") ?: JSONArray()
+                    val restoredVaults = bundle.optJSONObject("vaults") ?: JSONObject()
+                    if (restoredProfiles.length() == 0) {
+                        throw RuntimeException("Backup contains no profiles")
+                    }
+
+                    val existingArr = readProfileIndex()
+                    val vaultPrefs = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE).edit()
+                    var count = 0
+                    var firstUid = ""
+                    var firstMeta: JSONObject? = null
+                    var firstVault: JSONObject? = null
+
+                    for (i in 0 until restoredProfiles.length()) {
+                        val meta = restoredProfiles.getJSONObject(i)
+                        val uid = meta.optString("uid", "")
+                        if (uid.isEmpty()) continue
+                        val vaultObj = restoredVaults.optJSONObject(uid) ?: JSONObject()
+                        val vaultStr = vaultObj.toString()
+
+                        var replaced = false
+                        for (j in 0 until existingArr.length()) {
+                            if (existingArr.getJSONObject(j).optString("uid") == uid) {
+                                existingArr.put(j, meta)
+                                replaced = true
+                                break
+                            }
+                        }
+                        if (!replaced) existingArr.put(meta)
+
+                        vaultPrefs.putString("vault_$uid", encryptString(vaultStr))
+                        val hasPin = meta.optBoolean("hasPin", false)
+                        if (!hasPin || verifyPinMatch(meta, passphrase.trim())) {
+                            try {
+                                syncCloudBackupForProfile(meta, vaultStr, if (hasPin) passphrase.trim() else "")
+                            } catch (_: Exception) {}
+                        }
+                        if (firstUid.isEmpty()) {
+                            firstUid = uid
+                            firstMeta = meta
+                            firstVault = vaultObj
+                        }
+                        count++
+                    }
+                    vaultPrefs.apply()
+                    writeProfileIndex(existingArr)
+
+                    var autoUnlocked = false
+                    if (firstMeta != null && firstVault != null) {
+                        val hasPin = firstMeta.optBoolean("hasPin", false)
+                        if (!hasPin || verifyPinMatch(firstMeta, passphrase.trim())) {
+                            unlockedUid = firstUid
+                            unlockedHasPin = hasPin
+                            unlockedPin = if (hasPin) passphrase.trim() else ""
+                            autoUnlocked = true
+                            getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
+                                .edit()
+                                .putString("last_uid", firstUid)
+                                .apply()
+                        }
+                    }
+
+                    val out = JSONObject()
+                        .put("ok", true)
+                        .put("action", "import")
+                        .put("count", count)
+                        .put("primaryUid", firstUid)
+                        .put("autoUnlocked", autoUnlocked)
+                    if (autoUnlocked && firstMeta != null && firstVault != null) {
+                        out.put("meta", firstMeta).put("vault", firstVault)
+                    }
+                    emitJsCallback("__onBackupResult", out)
+                } catch (_: javax.crypto.AEADBadTagException) {
+                    emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "import").put("error", "Wrong Backup Password / PIN"))
+                } catch (e: Exception) {
+                    emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "import").put("error", e.message ?: "Restore failed"))
+                }
+            }
         }
 
         @JavascriptInterface
@@ -693,10 +1121,18 @@ class MainActivity : Activity() {
                 getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
                     .edit()
                     .remove("vault_$uid")
+                    .remove("auto_uri_$uid")
+                    .remove("auto_pass_$uid")
                     .apply()
+                getSharedPreferences(PREF_CLOUD_BACKUP, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("backup_$uid")
+                    .apply()
+                notifyAndroidBackup()
                 if (unlockedUid == uid) {
                     unlockedUid = null
                     unlockedHasPin = false
+                    unlockedPin = null
                 }
                 JSONObject().put("ok", true).toString()
             } catch (e: Exception) {

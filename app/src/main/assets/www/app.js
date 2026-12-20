@@ -513,6 +513,22 @@
 
     renderStreamersList();
     updateShieldUi();
+    updateBackupBadge();
+  }
+
+  function updateBackupBadge() {
+    const b = document.getElementById('backupStatusBadge');
+    if (!b || !hasBridge()) return;
+    try {
+      const info = JSON.parse(window.ClipForgeBridge.getAppInfo());
+      if (info.fileSyncLinked) {
+        b.textContent = 'Google + .cfvault Auto-Sync';
+        b.className = 'badge ok';
+      } else {
+        b.textContent = 'Android Google Backup ON';
+        b.className = 'badge run';
+      }
+    } catch {}
   }
 
   function updateShieldUi() {
@@ -1047,6 +1063,49 @@
   window.__onSessionAutoLocked = () => {
     toast('Session auto-locked for security');
     app.lockAndSwitchAccount();
+  };
+
+  window.__onBackupResult = (payload) => {
+    if (!payload) return;
+    if (payload.cancelled) {
+      toast('Backup action cancelled');
+      return;
+    }
+    if (!payload.ok) {
+      toast('Backup error: ' + (payload.error || 'failed'));
+      return;
+    }
+    if (payload.action === 'export') {
+      toast('Encrypted .cfvault saved & auto-sync linked!');
+      showBanner('Encrypted .cfvault backup saved. Future Vault saves will auto-update this file.', true);
+      updateBackupBadge();
+      return;
+    }
+    if (payload.action === 'need_passphrase') {
+      const hints = Array.isArray(payload.emailHints) && payload.emailHints.length
+        ? `Account: ${payload.emailHints.join(', ')}`
+        : 'Enter your Backup Password or PIN to decrypt';
+      state._pendingRestoreUri = payload.uri;
+      openModal(
+        'Unlock .cfvault Backup',
+        hints,
+        `<div class="form-row"><label for="restorePassInput">Backup Password / Vault PIN</label><input id="restorePassInput" type="password" placeholder="Password used when creating backup" autofocus /></div>`,
+        `<button class="primary-btn" id="restoreRunBtn" onclick="app.submitRestorePassphrase()">Decrypt &amp; Restore</button>`,
+        true
+      );
+      return;
+    }
+    if (payload.action === 'import') {
+      app.closeModal();
+      state.profiles = bridgeListProfiles();
+      if (payload.autoUnlocked && payload.meta && payload.vault) {
+        toast('Workspace & all secrets restored!');
+        enterUnlockedWorkspace(payload.meta, payload.vault);
+      } else {
+        renderAuthGate();
+        toast(`Restored ${payload.count || 1} workspace(s) — tap your profile to unlock`);
+      }
+    }
   };
 
   window.__onGoogleAccountPicked = (payload) => {
@@ -2118,6 +2177,46 @@
       if (state._lastExport && hasBridge()) {
         window.ClipForgeBridge.copyText('Studio Backup JSON', state._lastExport);
       }
+    },
+
+    openSaveBackupModal() {
+      if (!hasBridge() || typeof window.ClipForgeBridge.exportBackupFile !== 'function') {
+        toast('Requires Android APK v2.6+');
+        return;
+      }
+      const m = state.activeMeta;
+      openModal(
+        'Save & Link Encrypted .cfvault',
+        'Survives uninstall, reinstall & new phones (AES-256 + PBKDF2)',
+        `<p class="help-text" style="margin-top:0">Choose a Backup Password (4+ chars). If you already use a Vault PIN, reusing your PIN lets you restore in one step.</p>
+         <div class="form-row"><label for="exportBackupPassInput">Backup Password (4+ chars)${m?.email ? ' for ' + esc(m.email) : ''}</label><input id="exportBackupPassInput" type="password" placeholder="Enter backup password or PIN" autofocus /></div>`,
+        `<button class="primary-btn" onclick="app.submitExportBackup()">Choose Save Location…</button>`,
+        true
+      );
+    },
+
+    submitExportBackup() {
+      const pass = (document.getElementById('exportBackupPassInput')?.value || '').trim();
+      if (pass.length < 4) { toast('Use at least 4 characters'); return; }
+      app.closeModal();
+      window.ClipForgeBridge.exportBackupFile(pass);
+    },
+
+    restoreBackupFile() {
+      if (!hasBridge() || typeof window.ClipForgeBridge.importBackupFile !== 'function') {
+        toast('Requires Android APK v2.6+');
+        return;
+      }
+      window.ClipForgeBridge.importBackupFile();
+    },
+
+    submitRestorePassphrase() {
+      const pass = (document.getElementById('restorePassInput')?.value || '').trim();
+      const uri = state._pendingRestoreUri;
+      if (!pass || !uri) { toast('Enter your Backup Password'); return; }
+      const btn = document.getElementById('restoreRunBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Decrypting…'; }
+      window.ClipForgeBridge.completeRestoreFromUri(uri, pass);
     },
 
     removeMyPin() {
