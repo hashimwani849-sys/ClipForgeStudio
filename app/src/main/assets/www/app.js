@@ -1071,6 +1071,7 @@
     document.getElementById('appShell').classList.remove('hidden');
     applyAccountThemeAndLayout();
     window.__cfPublicApis?.onWorkspaceEnter?.();
+    window.__cfCopilot?.onWorkspaceEnter?.();
     app.switchTab('overview');
     app.refreshAll();
   }
@@ -1781,6 +1782,7 @@
 
     lockAndSwitchAccount() {
       setShield(false);
+      window.__cfCopilot?.onWorkspaceLock?.();
       clearSessionMemory();
       renderAuthGate();
       document.getElementById('appShell').classList.add('hidden');
@@ -2526,6 +2528,7 @@
     openModal,
     closeModal: () => app.closeModal(),
     runDirectAiPrompt,
+    applyThemeAndLayout: applyAccountThemeAndLayout,
     getActiveMeta: () => state.activeMeta,
     getActiveVault: () => state.activeVault,
     saveVault(nextVault) {

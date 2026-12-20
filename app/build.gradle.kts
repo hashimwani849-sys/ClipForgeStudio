@@ -8,11 +8,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        val runNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         applicationId = "com.clipforge.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "3.0.0"
+        versionCode = 23 + runNum
+        versionName = if (runNum > 0) "3.1.$runNum" else "3.1.0"
     }
 
     signingConfigs {

@@ -134,7 +134,7 @@
         </div>
         <div style="margin-top:10px;text-align:center">
           <button class="mini-btn" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
-          <button class="mini-btn" style="margin-left:6px" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
+          <button class="mini-btn" style="margin-left:6px" onclick="copilot.checkUpdatesNow(false)">Check Updates</button>
         </div>
       </div>
     </div>
@@ -157,6 +157,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button class="update-pill hidden" id="updateReadyPill" onclick="copilot.openUpdateModal()">⬇ Update</button>
         <button class="user-chip" id="userChipBtn" onclick="app.lockAndSwitchAccount()">
           <span class="avatar-circle" id="topAvatar">C</span>
           <span class="user-chip-name" id="topUserName">Account</span>
@@ -224,6 +225,8 @@
               <button class="primary-btn" onclick="app.makeClipsFromComposer()">✂ Make Clips Now</button>
             </div>
           </div>
+
+          <div id="copilotOverviewWidgets" class="copilot-widgets"></div>
 
           <div id="setupChecklistCard" class="card hidden">
             <div class="card-title-row">
@@ -574,6 +577,7 @@
             </div>
             <div id="aiModelsOut" class="log-box hidden" style="margin-top:10px"></div>
           </div>
+          <div id="copilotStudioWidgets" class="copilot-widgets"></div>
           </div>
 
           <div id="studioSubApis" class="hidden" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -807,19 +811,24 @@
           <div class="card">
             <div class="card-title-row">
               <h2>Feedback, Bugs &amp; Updates</h2>
-              <span class="badge ok" id="appVersionBadge">v3.0.0</span>
+              <span class="badge ok" id="appVersionBadge">v3.1.0</span>
             </div>
             <p class="help-text">
-              ClipForge Studio Liquid UI + PeakCut Cloud Engine. Report issues or check GitHub Releases for the latest build.
+              ClipForge Studio Liquid UI + AI Copilot + Auto-Updater. Check updates or customize UI live with Copilot.
             </p>
             <div class="btn-row">
               <button class="primary-btn dark" onclick="app.openFeedbackModal()">💬 Report Bug / Feedback</button>
-              <button class="secondary-btn" onclick="app.openExternal('https://github.com/hashimwani849-sys/ClipForgeStudio/releases/latest')">Check Updates ↗</button>
+              <button class="secondary-btn" onclick="copilot.checkUpdatesNow(false)">⬇ Check &amp; Install Updates</button>
             </div>
-            <div class="muted" id="appVersionLabel" style="margin-top:8px">v3.0.0 • Liquid Glass UI + Auto-Backup + AES-256</div>
+            <div class="muted" id="appVersionLabel" style="margin-top:8px">v3.1.0 • Liquid Glass UI + AI Copilot + Self-Updater</div>
           </div>
         </section>
       </main>
+
+      <button class="copilot-fab" id="copilotFab" type="button" onclick="copilot.open()" title="ClipForge AI Copilot" aria-label="Open ClipForge AI Copilot">
+        <span aria-hidden="true">✦</span>
+        <span>Copilot</span>
+      </button>
 
       <nav class="bottom-nav" id="bottomNav">
         <span class="dock-pill" id="dockActivePill" aria-hidden="true"></span>
@@ -865,6 +874,7 @@
 
   <script src="public_apis_catalog.js"></script>
   <script src="public_apis_ui.js"></script>
+  <script src="copilot.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

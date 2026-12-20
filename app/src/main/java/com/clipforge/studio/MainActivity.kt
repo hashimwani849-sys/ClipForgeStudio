@@ -1,17 +1,24 @@
 package com.clipforge.studio
 
+import android.Manifest
 import android.accounts.AccountManager
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.backup.BackupManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -35,6 +42,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.BindException
@@ -120,6 +129,12 @@ class MainActivity : Activity() {
     @Volatile
     private var lockCooldownUntilMs: Long = 0L
 
+    @Volatile
+    private var pendingUpdateInstallReady: Boolean = false
+
+    @Volatile
+    private var updateDownloadInProgress: Boolean = false
+
     companion object {
         private const val KEY_ALIAS = "clipforge_master_aes_v1"
         private const val PREF_INDEX = "clipforge_profile_index_v2"
@@ -131,6 +146,11 @@ class MainActivity : Activity() {
         private const val REQ_GOOGLE_PICKER = 9101
         private const val REQ_EXPORT_BACKUP = 9102
         private const val REQ_IMPORT_BACKUP = 9103
+        private const val REQ_INSTALL_PERM = 9104
+        private const val REQ_NOTIF_PERM = 9105
+        private const val UPDATE_CHANNEL_ID = "clipforge_updates"
+        private const val UPDATE_NOTIF_ID = 9201
+        private const val LATEST_RELEASE_API = "https://api.github.com/repos/hashimwani849-sys/ClipForgeStudio/releases/latest"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -249,6 +269,14 @@ class MainActivity : Activity() {
             }
 
             wv.loadUrl("https://$APP_HOST/www/index.html")
+            root.postDelayed({
+                executor.execute { performUpdateCheck(silentIfCurrent = true) }
+            }, 2600L)
+            if (intent?.getStringExtra("extra_action") == "open_update") {
+                root.postDelayed({
+                    emitJsCallback("__openUpdateFromNotif", JSONObject().put("open", true))
+                }, 1400L)
+            }
         } catch (t: Throwable) {
             showCrashFallback(t)
         }
@@ -278,6 +306,10 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent?.getStringExtra("extra_action") == "open_update") {
+            emitJsCallback("__openUpdateFromNotif", JSONObject().put("open", true))
+            return
+        }
         val uri = intent?.data
         if (uri != null && uri.scheme == "clipforge" && uri.host == "oauth") {
             val code = uri.getQueryParameter("code").orEmpty()
@@ -405,6 +437,21 @@ class MainActivity : Activity() {
                 }
             } else {
                 emitJsCallback("__onBackupResult", JSONObject().put("ok", false).put("action", "import").put("cancelled", true))
+            }
+            return
+        }
+        if (requestCode == REQ_INSTALL_PERM) {
+            activeSystemPicker = false
+            if (pendingUpdateInstallReady) {
+                if (packageManager.canRequestPackageInstalls()) {
+                    pendingUpdateInstallReady = false
+                    launchApkInstaller()
+                } else {
+                    emitJsCallback(
+                        "__onAppUpdateProgress",
+                        JSONObject().put("phase", "error").put("error", "Allow 'Install unknown apps' for ClipForge Studio to install updates.")
+                    )
+                }
             }
         }
     }
@@ -1598,6 +1645,88 @@ class MainActivity : Activity() {
             }
         }
 
+        @JavascriptInterface
+        fun checkAppUpdate(silentIfCurrent: Boolean) {
+            executor.execute {
+                performUpdateCheck(silentIfCurrent)
+            }
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF_PERM)
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(apkUrl: String, tagName: String) {
+            val cleanUrl = apkUrl.trim()
+            if (!cleanUrl.startsWith("https://github.com/") &&
+                !cleanUrl.startsWith("https://objects.githubusercontent.com/") &&
+                !cleanUrl.startsWith("https://release-assets.githubusercontent.com/")
+            ) {
+                emitJsCallback(
+                    "__onAppUpdateProgress",
+                    JSONObject().put("phase", "error").put("error", "Untrusted update download URL blocked.")
+                )
+                return
+            }
+            if (updateDownloadInProgress) return
+            updateDownloadInProgress = true
+            executor.execute {
+                try {
+                    val dir = File(filesDir, "updates").apply { mkdirs() }
+                    val tmpFile = File(dir, "ClipForge-Studio-update.tmp")
+                    val outFile = File(dir, "ClipForge-Studio-update.apk")
+                    if (tmpFile.exists()) tmpFile.delete()
+                    emitJsCallback("__onAppUpdateProgress", JSONObject().put("phase", "downloading").put("pct", 0))
+                    postUpdateNotification("Downloading ClipForge $tagName…", "Preparing download…", 0)
+                    downloadApkWithRedirects(cleanUrl, tmpFile, tagName, 0)
+                    if (tmpFile.length() < 100_000L) {
+                        throw RuntimeException("Downloaded APK appears incomplete (${tmpFile.length()} bytes)")
+                    }
+                    if (outFile.exists()) outFile.delete()
+                    if (!tmpFile.renameTo(outFile)) {
+                        tmpFile.copyTo(outFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                    postUpdateNotification("Update Ready: $tagName", "Tap to install ClipForge Studio $tagName", -1)
+                    emitJsCallback("__onAppUpdateProgress", JSONObject().put("phase", "ready").put("pct", 100))
+                    runOnUiThread {
+                        if (packageManager.canRequestPackageInstalls()) {
+                            pendingUpdateInstallReady = false
+                            launchApkInstaller()
+                        } else {
+                            pendingUpdateInstallReady = true
+                            activeSystemPicker = true
+                            emitJsCallback("__onAppUpdateProgress", JSONObject().put("phase", "need_install_perm").put("pct", 100))
+                            try {
+                                val permIntent = Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                )
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(permIntent, REQ_INSTALL_PERM)
+                            } catch (e: Exception) {
+                                activeSystemPicker = false
+                                emitJsCallback("__onAppUpdateProgress", JSONObject().put("phase", "error").put("error", e.message ?: "Cannot open install settings"))
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    postUpdateNotification("Update Download Failed", e.message ?: "Tap to retry inside app", -1)
+                    emitJsCallback("__onAppUpdateProgress", JSONObject().put("phase", "error").put("error", e.message ?: "Download failed"))
+                } finally {
+                    updateDownloadInProgress = false
+                }
+            }
+        }
+
         private fun emitOAuthResult(payload: JSONObject) {
             emitJsCallback("__onGoogleOAuthComplete", payload)
         }
@@ -1790,6 +1919,197 @@ class MainActivity : Activity() {
             .put("user", userObj)
             .put("channels", channelsArr)
             .put("channelError", channelError)
+    }
+
+    private fun installedVersionName(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "3.1.0"
+        } catch (_: Exception) {
+            "3.1.0"
+        }
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        fun parts(s: String): List<Int> {
+            return s.trim().removePrefix("v").removePrefix("V")
+                .split("-", limit = 2)[0]
+                .split(".")
+                .map { it.toIntOrNull() ?: 0 }
+        }
+        val pa = parts(a)
+        val pb = parts(b)
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    private fun performUpdateCheck(silentIfCurrent: Boolean) {
+        try {
+            val headers = JSONObject().put("Accept", "application/vnd.github+json")
+            val (code, body) = executeHttpWithRedirects(LATEST_RELEASE_API, "GET", headers, "", 0)
+            if (code !in 200..299) {
+                if (!silentIfCurrent) {
+                    emitJsCallback("__onAppUpdateStatus", JSONObject().put("ok", false).put("error", "GitHub HTTP $code"))
+                }
+                return
+            }
+            val rel = JSONObject(body)
+            val latestTag = rel.optString("tag_name", "")
+            val currentVer = installedVersionName()
+            val assets = rel.optJSONArray("assets") ?: JSONArray()
+            var apkUrl = ""
+            var apkSize = 0L
+            for (i in 0 until assets.length()) {
+                val a = assets.optJSONObject(i) ?: continue
+                val nm = a.optString("name", "")
+                if (nm.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = a.optString("browser_download_url", "")
+                    apkSize = a.optLong("size", 0L)
+                    break
+                }
+            }
+            val hasUpdate = latestTag.isNotEmpty() && apkUrl.isNotEmpty() && compareSemver(latestTag, currentVer) > 0
+            val payload = JSONObject()
+                .put("ok", true)
+                .put("hasUpdate", hasUpdate)
+                .put("latestTag", latestTag)
+                .put("latestVersion", latestTag.removePrefix("v").removePrefix("V"))
+                .put("currentVersion", currentVer)
+                .put("notes", rel.optString("body", ""))
+                .put("apkUrl", apkUrl)
+                .put("apkSize", apkSize)
+                .put("htmlUrl", rel.optString("html_url", ""))
+
+            if (hasUpdate) {
+                postUpdateNotification(
+                    "ClipForge Update Available: $latestTag",
+                    "Tap to download & install the newest ClipForge Studio update.",
+                    -1
+                )
+            }
+            if (hasUpdate || !silentIfCurrent) {
+                emitJsCallback("__onAppUpdateStatus", payload)
+            }
+        } catch (e: Exception) {
+            if (!silentIfCurrent) {
+                emitJsCallback("__onAppUpdateStatus", JSONObject().put("ok", false).put("error", e.message ?: "Update check failed"))
+            }
+        }
+    }
+
+    private fun downloadApkWithRedirects(urlStr: String, outFile: File, tagName: String, depth: Int) {
+        if (depth > 6) throw RuntimeException("Too many download redirects")
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "ClipForgeStudio-Android/${installedVersionName()}")
+        }
+        val code = conn.responseCode
+        if (code in 300..399) {
+            val loc = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (loc.isNullOrBlank()) throw RuntimeException("Empty redirect during download")
+            downloadApkWithRedirects(URL(URL(urlStr), loc).toString(), outFile, tagName, depth + 1)
+            return
+        }
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw RuntimeException("Download failed (HTTP $code)")
+        }
+        val total = conn.contentLengthLong
+        val buf = ByteArray(16384)
+        var loaded = 0L
+        var lastPct = -1
+        conn.inputStream.use { input ->
+            FileOutputStream(outFile).use { fos ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    fos.write(buf, 0, n)
+                    loaded += n
+                    val pct = if (total > 0) ((loaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                    if (pct >= lastPct + 5) {
+                        lastPct = pct
+                        postUpdateNotification("Downloading ClipForge $tagName…", "$pct% downloaded", pct)
+                        emitJsCallback(
+                            "__onAppUpdateProgress",
+                            JSONObject().put("phase", "downloading").put("pct", pct).put("loaded", loaded).put("total", total)
+                        )
+                    }
+                }
+                fos.flush()
+            }
+        }
+        conn.disconnect()
+    }
+
+    private fun postUpdateNotification(title: String, message: String, progressPct: Int) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val mgr = getSystemService(NotificationManager::class.java) ?: return
+            if (mgr.getNotificationChannel(UPDATE_CHANNEL_ID) == null) {
+                val ch = NotificationChannel(
+                    UPDATE_CHANNEL_ID,
+                    "ClipForge App Updates",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Notifies when a new ClipForge Studio APK update is ready."
+                }
+                mgr.createNotificationChannel(ch)
+            }
+            val tapIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("extra_action", "open_update")
+            }
+            val pi = PendingIntent.getActivity(
+                this,
+                UPDATE_NOTIF_ID,
+                tapIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val builder = Notification.Builder(this, UPDATE_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setContentIntent(pi)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(progressPct < 0)
+            if (progressPct in 0..99) {
+                builder.setProgress(100, progressPct, false)
+                builder.setOngoing(true)
+            } else {
+                builder.setProgress(0, 0, false)
+                builder.setOngoing(false)
+            }
+            mgr.notify(UPDATE_NOTIF_ID, builder.build())
+        } catch (_: Throwable) {}
+    }
+
+    private fun launchApkInstaller() {
+        try {
+            val contentUri = Uri.parse("content://${packageName}.apkprovider/updates/ClipForge-Studio-update.apk")
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+        } catch (e: Exception) {
+            emitJsCallback(
+                "__onAppUpdateProgress",
+                JSONObject().put("phase", "error").put("error", e.message ?: "Could not open Android installer")
+            )
+        }
     }
 
     private fun executeHttpWithRedirects(
