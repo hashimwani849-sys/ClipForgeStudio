@@ -2,5 +2,4 @@
 <full-backup-content>
     <include domain="sharedpref" path="clipforge_profile_index_v2.xml" />
     <include domain="sharedpref" path="clipforge_cloud_backup_v1.xml" />
-    <exclude domain="sharedpref" path="clipforge_encrypted_vaults_v2.xml" />
 </full-backup-content>
