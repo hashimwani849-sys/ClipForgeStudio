@@ -514,6 +514,21 @@
     renderStreamersList();
     updateShieldUi();
     updateBackupBadge();
+    requestAnimationFrame(() => positionLiquidDockPill());
+  }
+
+  function positionLiquidDockPill() {
+    const nav = document.getElementById('bottomNav');
+    const pill = document.getElementById('dockActivePill');
+    const activeBtn = nav?.querySelector('.nav-item.active:not(.hidden)');
+    if (!nav || !pill || !activeBtn) return;
+    const x = activeBtn.offsetLeft;
+    const w = activeBtn.offsetWidth;
+    if (w > 0) {
+      pill.style.width = `${w}px`;
+      pill.style.transform = `translate3d(${x}px, 0, 0)`;
+      pill.style.opacity = '1';
+    }
   }
 
   function updateBackupBadge() {
@@ -2313,6 +2328,7 @@
       document.querySelectorAll('.nav-item').forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-tab') === tab);
       });
+      requestAnimationFrame(() => positionLiquidDockPill());
       document.getElementById('mainScroll').scrollTop = 0;
     },
 
@@ -2537,6 +2553,7 @@
   };
 
   document.getElementById('refreshAllBtn').addEventListener('click', () => app.refreshAll());
+  window.addEventListener('resize', () => requestAnimationFrame(() => positionLiquidDockPill()));
 
   if (hasBridge()) {
     try {

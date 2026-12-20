@@ -66,7 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.7.${{ github.run_number }}"
+          TAG="v3.0.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v2.7.0 — Premium UI & GPU Motion Upgrade: ambient spotlight headers, layered card elevation, tactile spring micro-interactions, staggered card reveals, frosted glass nav with active pop indicators, pulsing status LEDs, and spring modal sheets."
+            --notes "ClipForge Studio v3.0.0 — All-New Liquid Glass UI: living ambient gradient mesh, specular frosted glass cards, floating liquid capsule dock with elastic gliding indicator, custom rounded SVG iconography, and fluid 60fps motion effects."
