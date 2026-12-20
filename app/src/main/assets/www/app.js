@@ -134,7 +134,8 @@
   function ghErrMsg(res) {
     try {
       const j = JSON.parse(res.body || '{}');
-      if (j.message) return `${j.message} (HTTP ${res.status})`;
+      const msg = j.message || j.error?.message || (typeof j.error === 'string' ? j.error : '');
+      if (msg) return `${msg} (HTTP ${res.status})`;
     } catch {}
     return res.error ? `${res.error} (HTTP ${res.status})` : `HTTP ${res.status}`;
   }
@@ -1005,54 +1006,98 @@
     }
   }
 
-  async function runDirectAiPrompt(promptText) {
-    const v = state.activeVault;
-    if (!v) return { ok: false, error: 'Unlock a workspace first.' };
-    const pv = AI_PROVIDERS.find((p) => p.id === (v.aiProvider || 'gemini')) || AI_PROVIDERS[0];
-    const key = (v.aiKey || '').trim();
-    const model = (v.aiModels || pv.defModel || 'gemini-2.5-flash').split(',')[0].trim();
-    const base = (v.aiBaseUrl || pv.base || '').replace(/\/+$/, '');
-    if (!key && pv.id !== 'ollama' && pv.id !== 'lmstudio') {
-      return { ok: false, error: `Enter your ${pv.name} API key in Styles & AI tab first.` };
-    }
+  async function callSingleModel(pv, base, key, model, promptText) {
+    const cleanModel = String(model || '').replace(/^models\//, '').trim();
     if (pv.kind === 'gemini') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(key)}`;
       const res = await nativeFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] }),
       });
-      if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+      if (!res.ok) return { ok: false, status: res.status, error: ghErrMsg(res) };
       try {
         const j = JSON.parse(res.body);
         const text = j.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return text ? { ok: true, text } : { ok: false, error: 'Empty Gemini response' };
-      } catch (e) { return { ok: false, error: e.message }; }
+        return text ? { ok: true, model: cleanModel, text } : { ok: false, status: res.status, error: 'Empty Gemini response' };
+      } catch (e) { return { ok: false, status: res.status, error: e.message }; }
     }
     if (pv.kind === 'anthropic') {
       const res = await nativeFetch(`${base}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model, max_tokens: 900, messages: [{ role: 'user', content: promptText }] }),
+        body: JSON.stringify({ model: cleanModel, max_tokens: 1200, messages: [{ role: 'user', content: promptText }] }),
       });
-      if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+      if (!res.ok) return { ok: false, status: res.status, error: ghErrMsg(res) };
       try {
         const j = JSON.parse(res.body);
-        return { ok: true, text: j.content?.[0]?.text || '' };
-      } catch (e) { return { ok: false, error: e.message }; }
+        return { ok: true, model: cleanModel, text: j.content?.[0]?.text || '' };
+      } catch (e) { return { ok: false, status: res.status, error: e.message }; }
     }
     const headers = { 'Content-Type': 'application/json' };
     if (key) headers.Authorization = `Bearer ${key}`;
     const res = await nativeFetch(`${base}/chat/completions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model, messages: [{ role: 'user', content: promptText }] }),
+      body: JSON.stringify({ model: cleanModel, messages: [{ role: 'user', content: promptText }] }),
     });
-    if (!res.ok) return { ok: false, error: ghErrMsg(res) };
+    if (!res.ok) return { ok: false, status: res.status, error: ghErrMsg(res) };
     try {
       const j = JSON.parse(res.body);
-      return { ok: true, text: j.choices?.[0]?.message?.content || '' };
-    } catch (e) { return { ok: false, error: e.message }; }
+      return { ok: true, model: cleanModel, text: j.choices?.[0]?.message?.content || '' };
+    } catch (e) { return { ok: false, status: res.status, error: e.message }; }
+  }
+
+  async function discoverWorkingGeminiModel(key) {
+    const res = await nativeFetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    if (!res.ok) return '';
+    try {
+      const j = JSON.parse(res.body || '{}');
+      const models = (j.models || []).filter((m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        !/embedding|imagen|veo|tts|aqa/i.test(m.name || '')
+      );
+      const pref = models.find((m) => /flash/i.test(m.name)) || models[0];
+      return pref ? pref.name.replace(/^models\//, '') : '';
+    } catch { return ''; }
+  }
+
+  async function runDirectAiPrompt(promptText) {
+    const v = state.activeVault;
+    if (!v) return { ok: false, error: 'Unlock a workspace first.' };
+    const pv = AI_PROVIDERS.find((p) => p.id === (v.aiProvider || 'gemini')) || AI_PROVIDERS[0];
+    const key = (v.aiKey || '').trim();
+    const base = (v.aiBaseUrl || pv.base || '').replace(/\/+$/, '');
+    if (!key && pv.id !== 'ollama' && pv.id !== 'lmstudio') {
+      return { ok: false, error: `Enter your ${pv.name} API key in Styles & AI tab first.` };
+    }
+
+    const rawList = String(v.aiModels || pv.defModel || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (pv.defModel && !rawList.includes(pv.defModel)) rawList.push(pv.defModel);
+    if (pv.kind === 'gemini') {
+      for (const gm of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+        if (!rawList.includes(gm)) rawList.push(gm);
+      }
+    }
+
+    let lastErr = { ok: false, error: 'No model configured' };
+    for (const candidate of rawList) {
+      const attempt = await callSingleModel(pv, base, key, candidate, promptText);
+      if (attempt.ok) return attempt;
+      lastErr = attempt;
+      if (attempt.status !== 404 && attempt.status !== 400) break;
+    }
+
+    if (pv.kind === 'gemini' && (lastErr.status === 404 || lastErr.status === 400)) {
+      const discovered = await discoverWorkingGeminiModel(key);
+      if (discovered && !rawList.includes(discovered)) {
+        const retry = await callSingleModel(pv, base, key, discovered, promptText);
+        if (retry.ok) return retry;
+        lastErr = retry;
+      }
+    }
+    return lastErr;
   }
 
   function openModal(title, sub, bodyHtml, footHtml = '', protectScreen = false) {

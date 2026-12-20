@@ -69,4 +69,4 @@ jobs:
           TAG="v3.1.${{ github.run_number }}"
           gh release create "$TAG" ClipForge-Studio.apk \
             --title "ClipForge Studio $TAG" \
-            --notes "ClipForge Studio v3.1 — ClipForge AI Copilot (updates Q&A + live self-customizing Liquid UI, colors, buttons & widgets scoped strictly to the app) + Automatic GitHub Release Update Notifications & 1-Tap In-App APK Self-Updater."
+            --notes "ClipForge Studio v3.1 — Fixed Gemini HTTP 404 via automatic multi-model fallback & v1beta discovery, Gemini-style full conversational Copilot + live UI customization, and APK self-updater with notifications."

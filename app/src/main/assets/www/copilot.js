@@ -26,7 +26,7 @@
     messages: [
       {
         role: 'assistant',
-        text: "Hi! I'm ClipForge Copilot. Ask me about app updates, channel setup, or tell me how to customize this app (e.g. \"make buttons neon cyan\", \"turn on dark mode\", \"add a Quick Hook Idea button on Home\").",
+        text: "Hi! I'm ClipForge Copilot (powered by your AI provider). Ask me anything just like Gemini — ideas, scripts, coding, general questions, app updates — or tell me how to customize ClipForge Studio live (e.g. \"make buttons neon cyan\", \"dark mode\", \"add a Quick Hook button on Home\").",
         badges: [],
       },
     ],
@@ -376,11 +376,11 @@
     }
 
     const ctx = buildNonSecretContext();
+    const recentChat = cState.messages.slice(-7, -1).map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`).join('\n');
     const sys = [
-      'You are ClipForge Copilot, the in-app assistant strictly for ClipForge Studio (Android app).',
-      'STRICT SCOPE: Only discuss ClipForge Studio updates, troubleshooting, workflows, UI customization, and custom in-app widgets. Politely refuse unrelated coding, external device commands, or non-app tasks.',
-      'NEVER invent fake update versions or ask users for their API keys/secrets.',
-      'When the user asks to change UI colors, theme, roundness, CSS, add/remove a custom button/widget inside the app, or trigger an app action, include a single ```json ... ``` block at the end with format:',
+      'You are ClipForge Copilot inside ClipForge Studio, powered by the user\'s AI model.',
+      'CONVERSATION ABILITY: Reply naturally, smartly, and helpfully to ANY question the user asks just like Gemini (general knowledge, creative writing, YouTube hooks/scripts, coding help, tech Q&A, plus ClipForge Studio help & update notes). Do NOT refuse general user questions.',
+      'APP CUSTOMIZATION ABILITY: When the user specifically asks to edit ClipForge Studio\'s UI, button colors, theme, roundness, custom CSS, add/remove a custom button/widget inside the app, or trigger an app workflow/update check, include a single ```json ... ``` block at the end with format:',
       '{"actions":[...]} where each action is one of:',
       '- {"type":"set_theme","uiMode":"dark"|"light","accent":"tangerine"|"violet"|"cyan"|"crimson"|"emerald"}',
       '- {"type":"set_css_vars","vars":{"--brand":"#hex","--brand-press":"#hex","--brand-ink":"#hex","--r":"16px","--r-lg":"22px"}}',
@@ -390,10 +390,11 @@
       '- {"type":"toggle_element","id":"elementId","hide":true|false}',
       '- {"type":"run_action","action":"check_update"|"download_update"|"switch_tab"|"save_backup"|"refresh_all"|"dispatch_peakcut"|"dispatch_town"|"test_ai"|"open_feedback","target":"optional_tab"}',
       '- {"type":"reset_ui"}',
-      'Keep replies concise, friendly, and directly helpful.',
-      'CURRENT NON-SECRET APP STATE: ' + JSON.stringify(ctx),
+      'Only output a ```json block when an app UI change or app command was requested; for normal questions just reply naturally.',
+      'APP STATE (NON-SECRET): ' + JSON.stringify(ctx),
+      recentChat ? ('RECENT CHAT:\n' + recentChat) : '',
       'USER MESSAGE: ' + userMsg,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     const res = await hooks().runDirectAiPrompt(sys);
     if (!res?.ok) {
