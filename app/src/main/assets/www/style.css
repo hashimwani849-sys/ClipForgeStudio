@@ -6,12 +6,12 @@
   --frame-dim: #B8AAA1;
 
   --bg: #F4F1EC;
-  --glass: rgba(255, 255, 255, 0.68);
-  --glass-strong: rgba(255, 255, 255, 0.84);
-  --glass-nested: rgba(255, 255, 255, 0.52);
-  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.88);
+  --glass-strong: rgba(255, 255, 255, 0.96);
+  --glass-nested: rgba(250, 247, 244, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.88);
   --glass-edge: rgba(26, 19, 16, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.94);
+  --glass-highlight: rgba(255, 255, 255, 0.98);
 
   --surface: var(--glass);
   --muted: var(--glass-nested);
@@ -50,9 +50,9 @@
 
 body.mode-dark {
   --bg: #0B0807;
-  --glass: rgba(28, 22, 19, 0.64);
-  --glass-strong: rgba(34, 27, 23, 0.82);
-  --glass-nested: rgba(255, 255, 255, 0.055);
+  --glass: rgba(26, 20, 17, 0.90);
+  --glass-strong: rgba(34, 27, 23, 0.97);
+  --glass-nested: rgba(255, 255, 255, 0.065);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-edge: rgba(255, 255, 255, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.16);
@@ -125,71 +125,55 @@ svg.ico-stroke {
   stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* ---------- LIVING LIQUID MESH BACKDROP (GPU Composited) */
+/* ---------- LIVING LIQUID MESH BACKDROP (Zero-Blur Pre-Feathered Gradients = 120fps) */
 .liquid-backdrop {
   position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  contain: strict;
   background:
-    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--brand) 14%, var(--bg)) 0%, var(--bg) 72%);
-  transition: background 0.35s ease;
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--brand) 16%, var(--bg)) 0%, var(--bg) 72%);
+  transition: background 0.3s ease;
 }
 .liquid-backdrop .orb {
-  position: absolute; border-radius: 50%; filter: blur(56px); will-change: transform;
+  position: absolute; border-radius: 50%;
 }
 .liquid-backdrop .orb-1 {
-  width: 340px; height: 340px; top: -90px; left: -70px;
-  background: color-mix(in srgb, var(--brand) 36%, transparent);
-  animation: liquidOrbitA 18s ease-in-out infinite;
+  width: 460px; height: 460px; top: -150px; left: -130px;
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--brand) 30%, transparent) 0%, color-mix(in srgb, var(--brand) 10%, transparent) 42%, transparent 72%);
 }
 .liquid-backdrop .orb-2 {
-  width: 300px; height: 300px; bottom: -80px; right: -75px;
-  background: rgba(6, 182, 212, 0.22);
-  animation: liquidOrbitB 22s ease-in-out infinite;
+  width: 420px; height: 420px; bottom: -140px; right: -135px;
+  background: radial-gradient(circle at center, rgba(6, 182, 212, 0.20) 0%, rgba(6, 182, 212, 0.06) 44%, transparent 72%);
 }
 .liquid-backdrop .orb-3 {
-  width: 260px; height: 260px; top: 42%; left: 32%;
-  background: rgba(139, 92, 246, 0.17);
-  animation: liquidOrbitC 26s ease-in-out infinite;
+  width: 360px; height: 360px; top: 36%; left: 22%;
+  background: radial-gradient(circle at center, rgba(139, 92, 246, 0.15) 0%, rgba(139, 92, 246, 0.04) 44%, transparent 72%);
 }
-body.mode-dark .liquid-backdrop .orb-1 { background: color-mix(in srgb, var(--brand) 30%, transparent); }
-body.mode-dark .liquid-backdrop .orb-2 { background: rgba(6, 182, 212, 0.18); }
-body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
+body.mode-dark .liquid-backdrop .orb-1 {
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--brand) 26%, transparent) 0%, color-mix(in srgb, var(--brand) 8%, transparent) 44%, transparent 72%);
+}
+body.mode-dark .liquid-backdrop .orb-2 {
+  background: radial-gradient(circle at center, rgba(6, 182, 212, 0.16) 0%, rgba(6, 182, 212, 0.04) 44%, transparent 72%);
+}
+body.mode-dark .liquid-backdrop .orb-3 {
+  background: radial-gradient(circle at center, rgba(139, 92, 246, 0.15) 0%, rgba(139, 92, 246, 0.04) 44%, transparent 72%);
+}
 
 /* ---------- KEYFRAMES */
-@keyframes liquidOrbitA {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(70px, 55px, 0) scale(1.12); }
-}
-@keyframes liquidOrbitB {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-65px, -50px, 0) scale(1.15); }
-}
-@keyframes liquidOrbitC {
-  0%, 100% { transform: translate3d(-20px, 0, 0) scale(0.95); }
-  50% { transform: translate3d(35px, -45px, 0) scale(1.14); }
-}
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 @keyframes liquidReveal {
-  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.975); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.985); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-@keyframes logoFloat {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  50% { transform: translate3d(0, -5px, 0) rotate(1.2deg); }
-}
-@keyframes ledHalo {
-  0% { transform: scale(1); opacity: 0.78; }
-  75%, 100% { transform: scale(2.5); opacity: 0; }
-}
 @keyframes navLiquidPop {
-  0% { transform: scale(0.84) translate3d(0, 2px, 0); }
-  65% { transform: scale(1.14) translate3d(0, -1px, 0); }
-  100% { transform: scale(1) translate3d(0, 0, 0); }
+  0% { transform: scale(0.88); }
+  65% { transform: scale(1.1); }
+  100% { transform: scale(1); }
 }
 @keyframes overlayFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheetSpring {
-  from { opacity: 0; transform: translate3d(0, 34px, 0) scale(0.96); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, 24px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 /* ---------- AUTH GATE (Liquid Glass Onboarding) */
@@ -206,19 +190,17 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
   border-radius: 26px;
   background:
     radial-gradient(120% 100% at 50% -15%, color-mix(in srgb, var(--brand) 34%, transparent) 0%, transparent 65%),
-    rgba(22, 16, 14, 0.86);
-  backdrop-filter: blur(24px) saturate(175%); -webkit-backdrop-filter: blur(24px) saturate(175%);
+    rgba(22, 16, 14, 0.94);
   color: var(--frame-text);
   padding: 26px 18px 26px;
   text-align: center;
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  animation: liquidReveal 0.42s var(--spring) both;
+  animation: liquidReveal 0.28s var(--spring) both;
 }
 .auth-top .brand-logo {
   display: inline-flex;
-  filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--brand) 36%, rgba(0,0,0,0.5)));
-  animation: logoFloat 4.8s ease-in-out infinite;
+  filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--brand) 30%, rgba(0,0,0,0.45)));
 }
 .auth-top h1 { font-size: 23px; font-weight: 800; letter-spacing: -0.03em; margin: 11px 0 4px; }
 .auth-top p { font-size: 12.5px; color: var(--frame-dim); max-width: 390px; margin: 0 auto; line-height: 1.48; }
@@ -242,11 +224,10 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
   width: 100%; padding: 13px 16px; border-radius: 16px;
   border: 1px solid var(--glass-border);
   background: var(--glass-strong);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 10px;
   box-shadow: var(--shadow-glass);
-  transition: transform 0.18s var(--elastic), box-shadow 0.2s ease, background-color 0.18s ease;
+  transition: transform 0.15s var(--elastic), box-shadow 0.15s ease, background-color 0.15s ease;
 }
 .google-btn:active { transform: scale(0.965); }
 .oauth-details { margin-top: 11px; font-size: 12px; color: var(--dim); }
@@ -266,11 +247,10 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background:
     radial-gradient(95% 160% at 12% 0%, color-mix(in srgb, var(--brand) 22%, transparent) 0%, transparent 65%),
-    rgba(22, 16, 14, 0.84);
-  backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+    rgba(22, 16, 14, 0.94);
   color: var(--frame-text);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   flex-shrink: 0;
   z-index: 30;
 }
@@ -329,10 +309,9 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 .banner {
   margin: 10px 12px 0; padding: 10px 13px; border-radius: 16px; font-size: 12px; font-weight: 600;
   background: var(--glass-strong); color: var(--warn); border: 1px solid var(--brand-line);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   box-shadow: var(--shadow-glass);
-  animation: rise 0.24s var(--spring) both;
+  animation: rise 0.2s var(--spring) both;
 }
 .banner.ok { color: var(--good); border-color: rgba(16, 185, 129, 0.36); }
 
@@ -340,26 +319,24 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
   flex: 1; overflow-y: auto;
   padding: 12px 12px 98px;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .tab-panel { display: none; flex-direction: column; gap: 12px; }
 .tab-panel.active { display: flex; }
-.tab-panel.active > * { animation: liquidReveal 0.3s var(--spring) both; }
-.tab-panel.active > *:nth-child(2) { animation-delay: 32ms; }
-.tab-panel.active > *:nth-child(3) { animation-delay: 64ms; }
-.tab-panel.active > *:nth-child(4) { animation-delay: 96ms; }
-.tab-panel.active > *:nth-child(5) { animation-delay: 128ms; }
-.tab-panel.active > *:nth-child(6) { animation-delay: 160ms; }
-.tab-panel.active > *:nth-child(n+7) { animation-delay: 185ms; }
+.tab-panel.active > * { animation: liquidReveal 0.22s var(--spring) both; }
+.tab-panel.active > *:nth-child(2) { animation-delay: 20ms; }
+.tab-panel.active > *:nth-child(3) { animation-delay: 40ms; }
+.tab-panel.active > *:nth-child(4) { animation-delay: 60ms; }
+.tab-panel.active > *:nth-child(n+5) { animation-delay: 80ms; }
 
 /* ---------- LIQUID GLASS CARDS & PANELS */
 .card {
   background: var(--glass);
-  backdrop-filter: blur(22px) saturate(165%); -webkit-backdrop-filter: blur(22px) saturate(165%);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-lg);
   padding: 15px;
   box-shadow: var(--shadow-glass);
-  transition: background-color 0.25s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  transition: background-color 0.2s ease, border-color 0.18s ease;
 }
 .card.soft { background: var(--glass-nested); border-color: var(--line); box-shadow: none; }
 .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -371,14 +348,13 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 .utabs {
   display: flex; gap: 4px; padding: 4px;
   background: var(--glass);
-  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
   border: 1px solid var(--glass-border); border-radius: 16px;
   box-shadow: var(--shadow-glass);
 }
 .utab {
   flex: 1; height: 35px; border: 0; border-radius: 12px; background: transparent;
   color: var(--dim); font-size: 12.5px; font-weight: 700; cursor: pointer;
-  transition: transform 0.16s var(--elastic), background 0.22s ease, color 0.18s ease, box-shadow 0.22s ease;
+  transition: transform 0.15s var(--elastic), background 0.18s ease, color 0.16s ease;
 }
 .utab:active { transform: scale(0.95); }
 .utab.on {
@@ -390,10 +366,9 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 /* Liquid Link Composer */
 .composer {
   background: var(--glass-strong);
-  backdrop-filter: blur(24px) saturate(175%); -webkit-backdrop-filter: blur(24px) saturate(175%);
   border: 1px solid var(--glass-border); border-radius: var(--r-lg);
   padding: 14px; box-shadow: var(--shadow-glass);
-  transition: border-color 0.2s ease, box-shadow 0.25s ease;
+  transition: border-color 0.18s ease, box-shadow 0.2s ease;
 }
 .composer:focus-within {
   border-color: var(--brand);
@@ -445,10 +420,9 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 .kpi-grid.single { grid-template-columns: 1fr; }
 .kpi-card {
   background: var(--glass);
-  backdrop-filter: blur(20px) saturate(165%); -webkit-backdrop-filter: blur(20px) saturate(165%);
   border: 1px solid var(--glass-border); border-radius: var(--r-lg);
   padding: 13px; box-shadow: var(--shadow-glass);
-  transition: transform 0.18s var(--elastic);
+  transition: transform 0.15s var(--elastic);
 }
 .kpi-card:active { transform: scale(0.975); }
 .kpi-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
@@ -461,13 +435,9 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 .pill-cyan { background: var(--cyan-soft); color: var(--cyan); }
 
 .led { position: relative; width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.led.green { background: var(--good); }
-.led.amber { background: var(--brand); }
-.led.red { background: var(--bad); }
-.led.green::after, .led.amber::after {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: inherit; animation: ledHalo 2.2s var(--spring) infinite;
-}
+.led.green { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+.led.amber { background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.led.red { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
 
 .schedule-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -649,8 +619,7 @@ body.mode-dark .liquid-backdrop .orb-3 { background: rgba(139, 92, 246, 0.18); }
 .bottom-nav {
   position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 40;
   display: grid; grid-template-columns: repeat(5, 1fr);
-  background: var(--glass);
-  backdrop-filter: blur(28px) saturate(195%); -webkit-backdrop-filter: blur(28px) saturate(195%);
+  background: var(--glass-strong);
   border: 1px solid var(--glass-border);
   border-radius: 26px;
   padding: 5px; gap: 2px;
@@ -685,20 +654,18 @@ body.mode-dark .nav-item.active { color: #FFFFFF; }
 
 /* LIQUID GLASS MODALS */
 .modal-overlay {
-  position: fixed; inset: 0; background: rgba(12, 9, 8, 0.56);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  position: fixed; inset: 0; background: rgba(12, 9, 8, 0.64);
   display: flex; align-items: flex-end; justify-content: center;
   z-index: 60; padding: 12px;
-  animation: overlayFade 0.22s ease-out both;
+  animation: overlayFade 0.16s ease-out both;
 }
 .modal-card {
   width: 100%; max-width: 520px; max-height: 86vh;
   background: var(--glass-strong);
-  backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%);
   border: 1px solid var(--glass-border);
   border-radius: 26px; display: flex; flex-direction: column; overflow: hidden;
-  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.36), inset 0 1px 0 var(--glass-highlight);
-  animation: sheetSpring 0.34s var(--elastic) both;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.36), inset 0 1px 0 var(--glass-highlight);
+  animation: sheetSpring 0.24s var(--spring) both;
 }
 .modal-grab {
   width: 40px; height: 4px; border-radius: 999px;
@@ -777,9 +744,8 @@ body.mode-dark .nav-item.active { color: #FFFFFF; }
   border: 1px solid color-mix(in srgb, white 35%, var(--brand));
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 92%, white 12%) 0%, var(--brand-press) 100%);
   color: var(--brand-ink); font-weight: 800; font-size: 12.5px; cursor: pointer;
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 34%, rgba(0,0,0,0.22)), inset 0 1px 0 rgba(255,255,255,0.42);
-  transition: transform 0.18s var(--elastic), box-shadow 0.2s ease;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 34%, rgba(0,0,0,0.22)), inset 0 1px 0 rgba(255,255,255,0.42);
+  transition: transform 0.16s var(--elastic);
 }
 .copilot-fab:active { transform: scale(0.92); }
 

@@ -726,6 +726,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scheduleCloudAndFileBackup(meta: JSONObject, vaultJson: String, pinSecret: String, uid: String, alsoSyncFile: Boolean) {
+        val metaCopy = JSONObject(meta.toString())
+        executor.execute {
+            try {
+                syncCloudBackupForProfile(metaCopy, vaultJson, pinSecret)
+            } catch (_: Exception) {}
+            if (alsoSyncFile) {
+                try {
+                    val prefs = getSharedPreferences(PREF_VAULTS, Context.MODE_PRIVATE)
+                    val encUri = prefs.getString("auto_uri_$uid", "") ?: ""
+                    val encPass = prefs.getString("auto_pass_$uid", "") ?: ""
+                    if (encUri.isNotEmpty() && encPass.isNotEmpty()) {
+                        writeEncryptedBackupFile(Uri.parse(decryptString(encUri)), uid, decryptString(encPass))
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     private fun writeEncryptedBackupFile(uri: Uri, uid: String, passphrase: String) {
         val arr = readProfileIndex()
         var targetMeta: JSONObject? = null
@@ -886,10 +905,7 @@ class MainActivity : Activity() {
                     .putString("vault_$uid", encVault)
                     .apply()
 
-                try {
-                    syncCloudBackupForProfile(entry, vaultJson, effectivePinForBackup)
-                } catch (_: Exception) {}
-                tryAutoSyncLinkedBackupFile(uid)
+                scheduleCloudAndFileBackup(entry, vaultJson, effectivePinForBackup, uid, true)
 
                 getSharedPreferences(PREF_INDEX, Context.MODE_PRIVATE)
                     .edit()
@@ -972,9 +988,7 @@ class MainActivity : Activity() {
                             .putString("vault_$uid", encryptString(vaultStr))
                             .apply()
                     }
-                    try {
-                        syncCloudBackupForProfile(meta, vaultStr, if (meta.optBoolean("hasPin", false)) pin else "")
-                    } catch (_: Exception) {}
+                    scheduleCloudAndFileBackup(meta, vaultStr, if (meta.optBoolean("hasPin", false)) pin else "", uid, false)
                 }
 
                 unlockedUid = uid
